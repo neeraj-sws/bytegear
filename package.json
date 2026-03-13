@@ -1,0 +1,37 @@
+{
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "build": "vite build",
+        "dev": "vite"
+    },
+    "devDependencies": {
+        "@originjs/vite-plugin-commonjs": "^1.0.3",
+        "@popperjs/core": "^2.11.6",
+        "autoprefixer": "^10.4.20",
+        "axios": "^1.7.4",
+        "concurrently": "^9.0.1",
+        "laravel-vite-plugin": "^1.0",
+        "postcss": "^8.4.47",
+        "sass": "^1.56.1",
+        "tailwindcss": "^3.4.13",
+        "vite": "^6.0"
+    },
+    "dependencies": {
+        "@fortawesome/fontawesome-free": "^6.5.1",
+        "@fullcalendar/core": "^6.1.15",
+        "@fullcalendar/daygrid": "^6.1.15",
+        "@fullcalendar/interaction": "^6.1.15",
+        "bootstrap": "^5.0.2",
+        "boxicons": "^2.1.4",
+        "daterangepicker": "^3.1.0",
+        "jquery": "^3.7.1",
+        "metismenu": "^3.0.7",
+        "moment": "^2.30.1",
+        "perfect-scrollbar": "^1.4.0",
+        "select2": "^4.1.0-rc.0",
+        "simplebar": "^5.1.0",
+        "sweetalert2": "^11.26.10",
+        "toastr": "^2.1.4"
+    }
+}
