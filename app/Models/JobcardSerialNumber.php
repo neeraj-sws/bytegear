@@ -33,6 +33,7 @@ class JobcardSerialNumber extends Model
         'replaced_id',
         'new_item',
         'is_garbage',
+        'ready_to_dispatch',
     ];
 
     public function jobcardProduct()
