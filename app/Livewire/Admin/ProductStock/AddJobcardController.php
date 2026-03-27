@@ -142,6 +142,7 @@ class AddJobcardController extends Component
      //   echo "<pre>";print_r($this->products->toArray());die;
         $this->isEdit = false; 
         $this->showModal = true;
+        $this->type = "manual";
     }
     
 
@@ -175,8 +176,50 @@ class AddJobcardController extends Component
          }else{
               $this->maxQuantity =  JobcardSerialNumber::where('product_id',$this->product_id)->where('is_admin',1)->where('is_damage',1)->where('is_garbage',0)->count();
          }
+
+            $this->serailNumber = [];
+            $this->quantity = 0;
+            $this->productSerialNumber = [];
+            if ($this->unknownsSerialNumber == 0) {
+                $column = 'is_fresh';
+                $is_reject_check = 0;
+                if($this->transfertype_id == 1){
+                    if($this->send_type == 1){
+                        $column = 'is_fresh';
+                    }elseif($this->send_type == 2){
+                        $column = 'is_damage';
+                        $is_reject_check = 1;
+                    }
+                }elseif($this->transfertype_id == 2){
+                    $column = $this->product_type == 2 ? 'is_damage' : 'is_fresh';
+                }
+
+                // Exclude serials already added in current session for this product
+                $alreadyUsedIds = JobCardProduct::where('time', $this->time)
+                    ->where('product_id', $this->product_id)
+                    ->pluck('id');
+                $excludeSerialIds = JobcardSerialNumber::whereIn('jobcard_product_id', $alreadyUsedIds)
+                    ->pluck('id')->toArray();
+
+                $query = JobcardSerialNumber::where('is_unknown_serailnumber', 0)
+                    ->where('product_id', $this->product_id)
+                    ->where('is_admin', 1)->where('is_garbage', 0)
+                    ->where($column, 1)
+                    ->whereNotIn('id', $excludeSerialIds);
+                if($is_reject_check == 1){
+                    $query->where('is_rejected', 0);
+                }
+                $this->productSerialNumber = $query->get();
+            }
         }
         
+    }
+
+    public function updatedSerailNumber($value)
+    {
+        if($this->type == 'dropdown') {
+            $this->quantity = is_array($this->serailNumber) ? count($this->serailNumber) : 0;
+        }
     }
     public function updatedServicecenterId($value)
     {
@@ -231,19 +274,33 @@ class AddJobcardController extends Component
     if ($this->unknownsSerialNumber == 0) {
         if($this->type == 'excel'){
             $validations['file'] = 'required|mimes:xlsx,xls';
+        } elseif($this->type == 'dropdown') {
+            $validations['serailNumber'] = 'required|array|min:1';
         } else {
             $validations['tags'] = 'required|string';
         }
-    } 
+    }
   
     // ---------------------------
-    // STEP 2: Fetch available serials for validation
+    if ($this->unknownsSerialNumber == 0 && $this->type == 'dropdown') {
+        $this->quantity = is_array($this->serailNumber) ? count($this->serailNumber) : 0;
+        if ($this->quantity == 0) {
+            $this->dispatch('swal:toast', ['type' => 'error', 'message' => 'Please select stock serial numbers.' ]);
+            return; 
+        }
+    }
+
+    // STEP 2: Run validation before creating any DB records
+    // ---------------------------
+    $this->validate($validations);
+
+    // STEP 3: Fetch available serials for quantity validation
     // ---------------------------
     $unknownsSerialNumber = JobcardSerialNumber::where('product_id',$this->product_id)
         ->where('is_admin',1)->where('is_garbage',0)->get();
 
     // ---------------------------
-    // STEP 3: Validate quantity based on transfer type
+    // STEP 4: Validate quantity based on transfer type
     // ---------------------------
     if($this->transfertype_id == 1){
         if($this->send_type == 1){
@@ -255,9 +312,9 @@ class AddJobcardController extends Component
             }
         }elseif($this->send_type == 2){
             if($this->quantity > $unknownsSerialNumber->where('is_damage',1)->where('is_rejected',0)->count() || $this->quantity == 0){
-                    $message = "The quantity must be equal to " . $unknownsSerialNumber->where('is_damage',1)->where('is_rejected',0)->count() . ".";
-                    $this->dispatch('swal:toast', ['type' => 'error', 'message' => $message]);
-                    return;
+                $message = "The quantity must be equal to " . $unknownsSerialNumber->where('is_damage',1)->where('is_rejected',0)->count() . ".";
+                $this->dispatch('swal:toast', ['type' => 'error', 'message' => $message]);
+                return;
             }
         }
     } elseif($this->transfertype_id == 2){
@@ -276,51 +333,84 @@ class AddJobcardController extends Component
             }
         }
     }
-    
-    
-     // ---------------------------------------------------
-    // STEP 6: Create JobCardProduct entry
+
+    // ---------------------------------------------------
+    // STEP 5: Create JobCardProduct entry
     // ---------------------------------------------------
     $productData = Product::where('id',$this->product_id)->first();
-    
-    $reciever_type=1;
+
+    $reciever_type = 1;
     if($this->transfertype_id == 1){
-         if($this->send_type == 1){
-                $reciever_type=2;
-         }
+        if($this->send_type == 1){
+            $reciever_type = 2;
+        }
         if($this->send_type == 2){
-            $reciever_type=9;
+            $reciever_type = 9;
         }
     }
     if($this->transfertype_id == 2){
-          $reciever_type=4;
+        $reciever_type = 4;
     }
-        
+
     $product_stock_id = JobCardProduct::create([
-        'product_id' => $this->product_id, 
-        'quantity' => $this->quantity,
-        'time'=>$this->time,
-        'price' => $productData->price,
-        'tax'=> $productData->tex,
-        'commission'=> $productData->commission ?? 0,
-        'is_id' => $this->user_id,
-        'reciever_type' =>$reciever_type,
-        'is_damage' => $this->is_product_type == 1 ? 0 : 1,
+        'product_id'  => $this->product_id,
+        'quantity'    => $this->quantity,
+        'time'        => $this->time,
+        'price'       => $productData->price,
+        'tax'         => $productData->tex,
+        'commission'  => $productData->commission ?? 0,
+        'is_id'       => $this->user_id,
+        'reciever_type' => $reciever_type,
+        'is_damage'   => $this->is_product_type == 1 ? 0 : 1,
     ]);
 
-    
     $sids = [];
-
-    // ---------------------------
-    // STEP 4: Run the validation
-    // ---------------------------
-    $this->validate($validations);
 
     // ---------------------------------------------------
     // STEP 5: Handle case when unknown serial number = 0
     // ---------------------------------------------------
     if($this->unknownsSerialNumber == 0){
         
+        if($this->type == 'dropdown'){
+            $selectedIds = is_array($this->serailNumber) ? array_values(array_unique(array_map('intval', $this->serailNumber))) : [];
+            $count = count($selectedIds);
+            if ($count !== (int) $this->quantity) {
+                $this->dispatch('swal:toast', ['type' => 'error', 'message' => 'Quantity is not match.' ]);
+                return;
+            }
+
+            $column = 'is_fresh';
+            $is_reject_check = 0;
+            if($this->transfertype_id == 1){
+                if($this->send_type == 1){
+                    $column = 'is_fresh';
+                }elseif($this->send_type == 2){
+                    $column = 'is_damage';
+                    $is_reject_check = 1;
+                }
+            } elseif($this->transfertype_id == 2){
+                $column = $this->product_type == 2 ? 'is_damage' : 'is_fresh';
+            }
+
+            $query = JobcardSerialNumber::where('is_unknown_serailnumber',0)
+                ->where('product_id',$this->product_id)
+                ->where('is_admin',1)->where('is_garbage',0)
+                ->whereIn('id',$selectedIds)
+                ->where($column,1);
+            if($is_reject_check == 1){
+                $query->where('is_rejected',0);
+            }
+            $adminSerialNumber = $query->get();
+            if($adminSerialNumber->count() != $count){
+                $this->dispatch('swal:toast', ['type' => 'error', 'message' => 'Serial number not matched' ]);
+                return;
+            }
+
+            foreach ($adminSerialNumber as $record) {
+                $sids[] = $record->id;
+                $record->update(['jobcard_product_id' => $product_stock_id->id]);
+            }
+        } else {
         $serialNumbers = [];
         $duplicates = [];
 
@@ -439,6 +529,7 @@ class AddJobcardController extends Component
          }
 
    
+        }
     } else {
         $column = 'is_fresh';
          
@@ -489,7 +580,7 @@ class AddJobcardController extends Component
 
     public function resetModelForm()
     {
-        $this->reset(['product_id', 'materialCode', 'quantity', 'file','unknownsSerialNumber', 'showModal','tags']);
+        $this->reset(['product_id', 'materialCode', 'quantity', 'file','unknownsSerialNumber', 'showModal','tags','serailNumber','productSerialNumber']);
         $this->resetErrorBag(); 
     }
 
