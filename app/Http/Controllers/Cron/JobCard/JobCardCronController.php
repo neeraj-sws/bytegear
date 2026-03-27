@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Cron\JobCard;
 
 use App\Http\Controllers\Controller;
+use App\Models\Complaint;
+use App\Models\Replace;
 use App\Models\Order;
 use App\Models\Jobcard;
 use App\Models\JobCardPdf;
@@ -13,6 +15,8 @@ use App\Models\NotificationLog;
 use App\Models\TransactionDetail;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\Auth;
 
 class JobCardCronController extends Controller
 {
@@ -336,7 +340,7 @@ class JobCardCronController extends Controller
         $data['image'] = $image;
         $data['message'] = 'Your Job Card for the return product has been created successfully. Job Card # '. $job_data->jobcard_unicode .'.';
         $userEmail="admin1234@yopmail.com";
-        $userSubject = 'Job Card Successfully Created for Your Return Product – Job Card # '. $job_data->jobcard_unicode;
+        $userSubject = 'Job Card Successfully Created for Your Return Product â€“ Job Card # '. $job_data->jobcard_unicode;
 
         $erpview='email_template.job.admin_jobcard';
 
@@ -372,7 +376,7 @@ class JobCardCronController extends Controller
         $data['message'] = 'Your Job Card for the return product has been created successfully. Job Card # '. $job_data->jobcard_unicode .'.';
         $data['image'] = $image;
         $userEmail='erp@yopmail.com';
-        $userSubject = 'Job Card Successfully Created for Your Return Product – Job Card # '. $job_data->jobcard_unicode;
+        $userSubject = 'Job Card Successfully Created for Your Return Product â€“ Job Card # '. $job_data->jobcard_unicode;
         $erpview='email_template.job.admin_jobcard';
         JobcardMail($data, $userEmail, $userSubject,$erpview);
 
@@ -482,7 +486,7 @@ class JobCardCronController extends Controller
         $data['image'] = $image;
         $data['message'] = 'We are pleased to inform you that a Job Card for your return product has been successfully created. Job Card # '. $job_data->jobcard_unicode .'.';
         $userEmail=$serviceCenter->email;
-        $userSubject = 'Job Card Successfully Created for Your Return Product – Job Card # '. $job_data->jobcard_unicode;
+        $userSubject = 'Job Card Successfully Created for Your Return Product â€“ Job Card # '. $job_data->jobcard_unicode;
         $erpview='email_template.job.service_center_jobcard';
         JobcardMail($data, $userEmail, $userSubject,$erpview);
 
@@ -519,7 +523,7 @@ class JobCardCronController extends Controller
         $data['image'] = $image;
         $data['message'] = 'We are pleased to inform you that a Job Card for your return product has been successfully created. Job Card # '. $job_data->jobcard_unicode .'.';
         $userEmail="admin1234@yopmail.com";
-        $userSubject = 'Job Card Successfully Created for Your Return Product – Job Card # '. $job_data->jobcard_unicode;
+        $userSubject = 'Job Card Successfully Created for Your Return Product â€“ Job Card # '. $job_data->jobcard_unicode;
         $erpview='email_template.job.service_center_jobcard';
         JobcardMail($data, $userEmail, $userSubject,$erpview);
         $datas = JobCard::where('id', $job_data->id)->first();
@@ -602,5 +606,114 @@ class JobCardCronController extends Controller
         $datas->save();   
         }        
     }
+
+    public function jobCardReadyToDispatchRelease()
+    {
+        $jobcards = Jobcard::where('reciever_type', 3)
+            ->whereDate('ready_to_dispatch_due_date', Carbon::today()->format('Y-m-d'))
+            ->where('transfer_type', 1)
+            ->where('is_dispatch', 1)
+            ->get();
+
+        if ($jobcards->isEmpty()) {
+            return response()->json(['error' => 'No ready-to-dispatch jobcards found'], 404);
+        }
+
+        foreach ($jobcards as $jobcard) {
+            if ((int)$jobcard->reciever_type === 3 && (int)$jobcard->is_dispatch === 1) {
+                $jobCardProducts = JobCardProduct::where('jobcard_id', $jobcard->id)->get();
+                 $complaint = Complaint::with(['Customer', 'ProductDetails', 'serviceCenter'])->find($jobcard->complaint_id);
+
+                foreach ($jobCardProducts as $jobCardProduct) {
+                    $serialIds = json_decode($jobCardProduct->jobcard_serial_numbers, true);
+                    $serialIds = is_array($serialIds) ? array_filter($serialIds) : [];
+                    if (count($serialIds) > 0) {
+                        $serials = JobcardSerialNumber::whereIn('id', $serialIds)->get();
+                    } else {
+                        $serials = JobcardSerialNumber::where('jobcard_product_id', $jobCardProduct->id)->get();
+                    }
+                    foreach ($serials as $serial) {
+                        $serial->update([
+                            'jobcard_product_id' => 0,
+                            'is_customer' => 0,
+                            'customer_id' => 0,
+                            'is_servicecenter' => 1,
+                            'servicecenter_id' => $complaint->service_center_id ?: Auth::guard('web')->id() ?: 0,
+                            'ready_to_dispatch' => 0,
+                        ]);
+                    }
+                }
+
+                if ($complaint) {
+                    $complaint->update([
+                        'ready_to_dispatch' => 0,
+                        'dispatch_status' => 0,
+                        'jobcard_id' => null,
+                    ]);
+                }
+
+                $jobcard->is_dispatch = 3;
+                $jobcard->status = 1;
+                $jobcard->ready_to_dispatch_due_date = null;
+                $jobcard->remark = trim(($jobcard->remark ?? '') . ' [Released back to Service Center]');
+                $jobcard->save();
+                if ($complaint) {
+                    $customerName = $complaint->Customer->full_name
+                        ?? $complaint->name
+                        ?? 'Customer';
+                
+                    $complaintNo = $complaint->complain_code ?? 'NA';
+                
+                    $replace = Replace::where('complaint_number', $complaintNo)
+                        ->latest('id')
+                        ->first();
+                
+                    $replacementItemName = $replace->material_code
+                        ?? $complaint->ProductDetails->product_name
+                        ?? 'Replacement Item';
+                
+                    $serviceCenterMobile = $complaint->serviceCenter->phone
+                        ?? ServiceCenter::find((int) ($complaint->service_center_id ?: 0))?->phone
+                        ?? 'NA';
+                
+                    $customerPhone = $complaint->Customer->phone
+                        ?? $complaint->mobile
+                        ?? null;
+                
+                    if (! empty($customerPhone)) {
+                        $phone = '91'.preg_replace('/\D+/', '', $customerPhone);
+                        $templateId = 'released_ready_to_dispatch';
+                        $templateArgs = [
+                            $customerName,
+                            $replacementItemName,
+                            $complaintNo,
+                            $serviceCenterMobile,
+                        ];
+                
+                        $this->sendWhatsappNotification($phone, $templateId, $templateArgs);
+                    }
+                }
+            }
+        }
+        return response()->json(['success' => 'Ready-to-dispatch jobcards released back to service center.']);
+    }
       
+
+    private function sendWhatsappNotification($phone, $templateId, $templateArgs = [])
+    {
+        $payload = [
+            'type' => 'template',
+            'templateId' => $templateId,
+            'templateLanguage' => 'en',
+            'templateArgs' => $templateArgs,
+            'sender_phone' => $phone,
+        ];
+
+        $response = Http::withHeaders([
+            'Content-Type' => 'application/json',
+        ])->post('https://api.nextel.io/API_V2/Whatsapp/send_template/eXYyQnoySkpmQU1sNC9WR3dJbVRMdz09', $payload);
+
+        return $response->successful();
+    }
+
 }

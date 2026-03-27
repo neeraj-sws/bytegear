@@ -41,6 +41,8 @@ Route::get('reset-jobcard-complaint', [ResetJobComplinteController::class, 'rese
 Route::get('complaint/detail/{id}', PublicComplaintDetail::class)->name('public-complaint.detail');
 Route::get('complaint/detail/pdf/{code}', [PublicComplaintDetail::class, 'downloadJobsheet'])->name('create-public.pdf');
  
+ Route::get('cron-jobcard/ready-to-dispatch-due-date', [JobCardCronController::class, 'jobCardReadyToDispatchRelease']);
+
 Route::middleware('guest:web')->group(function () {
     Route::get('registration-form/{id}', ServiceCenterController::class)->name('ragistrationform');
     Route::get('cron_jobcard/accept', [JobCardCronController::class, 'jobCardServiceCenterAccept']);

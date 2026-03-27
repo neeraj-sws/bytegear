@@ -782,13 +782,14 @@ class PendingDispatch extends Component
             }
 
             $complaint->status = 3;
-            $complaint->dispatch_status = 0;
+            $complaint->dispatch_status = 1;
             $complaint->RwrRemark = $this->RwrRemark;
             $complaint->RwrNumber = $walkin_number;
             $complaint->RwrwalkinName = $walkin_name;
             $complaint->RwrcourierName = $currierName;
             $complaint->RwrdocketNumber = $docketNumber;
             $complaint->delivery_receiveType = $this->receiveType;
+            $complaint->credit_note_file = $this->creditNoteFileUrl->id;
             $complaint->save();
 
 
@@ -798,6 +799,8 @@ class PendingDispatch extends Component
             $this->walkinNumber = '';
             $this->courierName = '';
             $this->docketNumber = '';
+            $this->creditNoteFile = null;
+            $this->creditNoteFileUrl = null;
             $this->showModal = false;
             $complaint->otp = 0;
             $complaint->save();
