@@ -69,3 +69,5 @@ const PRODUCT_TYPE = [
   "1"=>"Fresh Product",
   "2"=>"Defective Product",
 ];
+
+const READY_TO_DISPATCH_DUE_DATE_DAYS = 10;
