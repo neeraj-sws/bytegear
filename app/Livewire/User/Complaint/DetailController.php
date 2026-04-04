@@ -41,6 +41,7 @@ class DetailController extends Component
     public $replacementHistory = [];
 
     public $activityTimeline = [];
+
     public $complaintNumber;
 
     public $serialNoFile;
@@ -54,46 +55,46 @@ class DetailController extends Component
     public $product_id;
 
     public $showModal = false;
+
     public $defectiveSerialNumber;
 
     public $defectiveproduct;
 
     public $selectreplacenos = [];
+
     protected $listeners = [
         'refreshParent' => 'refreshComponent',
         'refreshParent1' => 'refreshComponent',
-    'releaseReadyDispatch' => 'releaseReadyDispatch',
-    'sendDispatchMessage' => 'sendDispatchMessage',
-];
-   
+        'releaseReadyDispatch' => 'releaseReadyDispatch',
+        'sendDispatchMessage' => 'sendDispatchMessage',
+    ];
 
     public function refreshComponent()
-        {
-            return $this->dispatch('swal:toast', ['type' => 'success', 'message' => 'Dispatch Details Added Successfully!']);
-        }
+    {
+        return $this->dispatch('swal:toast', ['type' => 'success', 'message' => 'Dispatch Details Added Successfully!']);
+    }
+
     public function refreshComponent1()
-        {
-            return $this->dispatch('swal:toast', ['type' => 'success', 'message' => 'Product Replace Successfully!']);
-        }
-    
-        
+    {
+        return $this->dispatch('swal:toast', ['type' => 'success', 'message' => 'Product Replace Successfully!']);
+    }
+
     public function mount($id)
     {
-       $this->id = base64_decode($id);
+        $this->id = base64_decode($id);
         // dd($this->id);
-      
-    
+
     }
 
     public function render()
     {
-         $this->complaints =  Complaint::with(['Customer', 'ProductDetails', 'complaintSerialNumbers', 'serviceCenter'])->where('id',$this->id)->first(); 
-         
-       $jobcard = Jobcard::where('complaint_id',$this->id)->pluck('id');
-          $this->productStocks = JobCardProduct::with('Product.jobcardProductSn')->whereIn('jobcard_id',$jobcard)->get();
-       
-       $this->complaintSerialNumbers = ComplaintSerialNumber::where('complaint_id',$this->id)->get();
-       $this->secondJobcard = null;
+        $this->complaints = Complaint::with(['Customer', 'ProductDetails', 'complaintSerialNumbers', 'serviceCenter'])->where('id', $this->id)->first();
+
+        $jobcard = Jobcard::where('complaint_id', $this->id)->pluck('id');
+        $this->productStocks = JobCardProduct::with('Product.jobcardProductSn')->whereIn('jobcard_id', $jobcard)->get();
+
+        $this->complaintSerialNumbers = ComplaintSerialNumber::where('complaint_id', $this->id)->get();
+        $this->secondJobcard = null;
         $this->thirdJobcard = null;
         $this->releasedJobcard = null;
         $this->secondproductStocks = [];
@@ -110,28 +111,25 @@ class DetailController extends Component
             ->orderByDesc('id')
             ->first();
 
-            if ($activeReplacementJobcard) {
-                $this->secondJobcard = $activeReplacementJobcard;
-            } elseif (! empty($this->complaints?->jobcard_id)) {
-                $this->secondJobcard = Jobcard::find($this->complaints->jobcard_id);
-            }
-    
+        if ($activeReplacementJobcard) {
+            $this->secondJobcard = $activeReplacementJobcard;
+        } elseif (! empty($this->complaints?->jobcard_id)) {
+            $this->secondJobcard = Jobcard::find($this->complaints->jobcard_id);
+        }
 
+        if ($this->secondJobcard) {
+            $this->secondproductStocks = JobCardProduct::with('Product.jobcardProductSn')->where('jobcard_id', $this->secondJobcard->id)->get();
+            $this->secondproductStocks = JobCardProduct::with('Product.jobcardProductSn')
+                ->where('jobcard_id', $this->secondJobcard->id)
+                ->get();
 
-    
-            if ($this->secondJobcard) {
-                $this->secondproductStocks = JobCardProduct::with('Product.jobcardProductSn')->where('jobcard_id', $this->secondJobcard->id)->get();
-                $this->secondproductStocks = JobCardProduct::with('Product.jobcardProductSn')
-                    ->where('jobcard_id', $this->secondJobcard->id)
-                    ->get();
-    
-                // Dispatched stage also refers to the same replacement jobcard for this complaint.
-                if (in_array((int) $this->complaints->status, [1, 2], true)) {
-                    $this->thirdJobcard = $this->secondJobcard;
-                }
+            // Dispatched stage also refers to the same replacement jobcard for this complaint.
+            if (in_array((int) $this->complaints->status, [1, 2], true)) {
+                $this->thirdJobcard = $this->secondJobcard;
             }
-    
-            $this->releasedJobcard = Jobcard::where('complaint_id', $this->id)
+        }
+
+        $this->releasedJobcard = Jobcard::where('complaint_id', $this->id)
             ->where('reciever_type', 3)
             ->where('transfer_type', 1)
             ->where('is_dispatch', 3)
@@ -144,12 +142,11 @@ class DetailController extends Component
                 ->get();
         }
 
-
         $replacementFlowJobcards = Jobcard::where('complaint_id', $this->id)
-        ->where('reciever_type', 3)
-        ->where('transfer_type', 1)
-        ->orderBy('id')
-        ->get();
+            ->where('reciever_type', 3)
+            ->where('transfer_type', 1)
+            ->orderBy('id')
+            ->get();
 
         foreach ($replacementFlowJobcards as $flowJobcard) {
             $flowProducts = JobCardProduct::with('Product.jobcardProductSn')
@@ -193,7 +190,6 @@ class DetailController extends Component
                 ];
             }
         }
-
 
         if ((int) ($this->complaints->status ?? 0) === 2) {
             $this->activityTimeline[] = [
@@ -246,7 +242,7 @@ class DetailController extends Component
                 'message' => 'Complaint details not found.',
             ]);
         }
- 
+
         $this->reset([
             'defectiveSerialNumber',
             'defectiveproduct',
@@ -256,12 +252,11 @@ class DetailController extends Component
         ]);
         $this->selectreplacenos = [];
         $this->isSerialNumber = false;
- 
 
-         $customerPhone =  $this->complaints->Customer->phone
-            ?? $this->complaints->mobile
-            ?? null;
- 
+        $customerPhone = $this->complaints->Customer->phone
+           ?? $this->complaints->mobile
+           ?? null;
+
         if (! $customerPhone) {
             return $this->dispatch('swal:toast', [
                 'type' => 'error',
@@ -270,10 +265,10 @@ class DetailController extends Component
         }
         $this->defectiveproduct = $this->complaints->ProductDetails->product_name;
         $this->product_id = $this->complaints->product_id;
- 
+
         if ($this->complaints->ProductDetails->unknown_serial_number == 0) {
             $defectiveserialnumber = [];
- 
+
             foreach ($this->complaintSerialNumbers as $defectiveserialnumbers) {
                 $defectiveserialnumber[] = $defectiveserialnumbers->serial_number;
             }
@@ -281,7 +276,7 @@ class DetailController extends Component
         } else {
             $this->defectiveSerialNumber = $this->complaints->serialNo; // complain product  qty
         }
- 
+
         $this->selectreplacenos = JobcardSerialNumber::where('is_unknown_serailnumber', 0)
             ->where('is_fresh', 1)
             ->where('product_id', $this->complaints->product_id)
@@ -291,12 +286,12 @@ class DetailController extends Component
             ->where('is_customer', 0)
             ->where('servicecenter_id', $this->complaints->service_center_id)
             ->get();
- 
+
         $this->complaintNumber = $this->complaints->complain_code;
         if ($this->complaints->ProductDetails->unknown_serial_number == 0) {
             $this->isSerialNumber = true;
         }
- 
+
         if ($this->isSerialNumber) {
             $this->maxQuantity = count($this->selectreplacenos);
         } else {
@@ -306,10 +301,9 @@ class DetailController extends Component
             $this->maxQuantity = (int) ($productstock->remaining ?? 0);
         }
         $this->showModal = true;
- 
- 
+
     }
- 
+
     #[On('sendDispatchMessage')]
     public function sendDispatchMessage()
     {
@@ -458,12 +452,13 @@ class DetailController extends Component
                     'is_customer' => 1,
                     'customer_id' => $complaint->searchCustomer,
                     'ready_to_dispatch' => 1,
-                    'is_servicecenter' => 0
+                    'is_servicecenter' => 0,
                 ]);
             }
 
             if (! $existingRecord) {
                 $product_stock_id->delete();
+
                 return $this->dispatch('swal:toast', [
                     'type' => 'error',
                     'message' => 'Selected serial number is not available in service center stock.',
@@ -493,6 +488,7 @@ class DetailController extends Component
 
             if (count($sids) !== $totalDataRows) {
                 $product_stock_id->delete();
+
                 return $this->dispatch('swal:toast', [
                     'type' => 'error',
                     'message' => 'You do not have sufficient stock for this product!',
@@ -579,7 +575,6 @@ class DetailController extends Component
 
     }
 
- 
     private function sendWhatsappNotification($phone, $templateId, $templateArgs = [])
     {
         $payload = [
@@ -589,14 +584,14 @@ class DetailController extends Component
             'templateArgs' => $templateArgs,
             'sender_phone' => $phone,
         ];
- 
+
         $response = Http::withHeaders([
             'Content-Type' => 'application/json',
         ])->post('https://api.nextel.io/API_V2/Whatsapp/send_template/eXYyQnoySkpmQU1sNC9WR3dJbVRMdz09', $payload);
- 
+
         return $response->successful();
     }
- 
+
     public function confirmReleaseReadyDispatch()
     {
         return $this->dispatch('swal:confirm', [
@@ -612,7 +607,7 @@ class DetailController extends Component
     #[On('releaseReadyDispatch')]
     public function releaseReadyDispatch()
     {
-        $complaint = Complaint::find($this->id);
+        $complaint = Complaint::with(['Customer', 'ProductDetails', 'serviceCenter'])->find($this->id);
 
         if (! $complaint) {
             return $this->dispatch('swal:toast', [
@@ -629,6 +624,32 @@ class DetailController extends Component
         }
 
         $serviceCenterId = (int) ($complaint->service_center_id ?: Auth::guard('web')->id());
+
+        $replace = Replace::where('complaint_number', $complaint->complain_code)
+            ->latest('id')
+            ->first();
+
+        $customerName = $complaint->Customer->full_name
+            ?? $complaint->name
+            ?? 'Customer';
+
+        $complaintNo = $complaint->complain_code ?? 'NA';
+
+        $replacementItemName = $replace->material_code
+            ?? $complaint->ProductDetails->product_name
+            ?? 'Replacement Item';
+
+        $serviceCenterMobile = $complaint->serviceCenter->phone ?? 'NA';
+
+        $customerPhone = $complaint->Customer->phone
+            ?? $complaint->mobile
+            ?? null;
+
+        $phone = null;
+        if (! empty($customerPhone)) {
+            $sanitizedPhone = preg_replace('/\D+/', '', $customerPhone);
+            $phone = ! empty($sanitizedPhone) ? '91'.$sanitizedPhone : null;
+        }
 
         try {
             DB::transaction(function () use ($complaint, $serviceCenterId): void {
@@ -684,10 +705,31 @@ class DetailController extends Component
                 ]);
             });
         } catch (\Throwable $e) {
+            report($e);
+
             return $this->dispatch('swal:toast', [
                 'type' => 'error',
-                'message' => $e->getMessage(),
+                'message' => 'Unable to release replacement. Please try again.',
             ]);
+        }
+
+        if (! empty($phone)) {
+            $templateId = 'released_ready_to_dispatch';
+            $templateArgs = [
+                $customerName,
+                $replacementItemName,
+                $complaintNo,
+                $serviceCenterMobile,
+            ];
+
+            $isSent = $this->sendWhatsappNotification($phone, $templateId, $templateArgs);
+
+            if (! $isSent) {
+                return $this->dispatch('swal:toast', [
+                    'type' => 'warning',
+                    'message' => 'Replacement released successfully, but WhatsApp notification could not be sent.',
+                ]);
+            }
         }
 
         return $this->dispatch('swal:toast', [
@@ -695,5 +737,4 @@ class DetailController extends Component
             'message' => 'Replacement released back to service center successfully.',
         ]);
     }
-  
 }
