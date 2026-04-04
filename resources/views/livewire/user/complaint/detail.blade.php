@@ -13,7 +13,7 @@
                   </div>
                   <div>
                      <h5 class="mb-1">{{ ucwords($complaints?->Customer?->full_name) }}</h5>
-                     @if($complaints?->Customer?->phone)	
+                     @if($complaints?->Customer?->phone) 
                      <p class="mb-1"><i class="lni lni-phone me-1"></i>{{ ucwords($complaints?->Customer?->phone) }}</p>
                      @endif
                      @if($complaints?->Customer?->email) 
@@ -51,55 +51,41 @@
                                 </a>
                             </div>
                         @endif    
-                        @if($isBlockedSerialComplaint && $complaints->status == 0)
-                           <span class="badge bg-danger mb-2" style="font-size:12px;">
-                              <i class="bx bx-flag"></i> Blocked Serial Number
-                           </span>
-                        @endif
+                        
                   <div class="">
-                     @if($isBlockedSerialComplaint && $complaints->status == 0)
-                        <div>
+                     @if($complaints->status == 0 && $complaints->ready_to_dispatch == 0)
+                           <a href="javascript:;"
+                              @click="$dispatch('openRDispatch', { value: 'RWR', id: {{ $complaints->id }} })"
+                              class="btn btn-outline-warning btn-sm" style="font-size:13px;">
+                           RWR
+                           </a>
+                    
+                           <a href="javascript:;" wire:click="readyToDispatch" class="btn btn-outline-warning btn-sm" style="font-size:13px;">
+                              Ready To Dispatch
+                           </a>
+                           
                            <a href="javascript:;"
                               @click="$dispatch('openRDispatch', { value: 'creditNotes', id: {{ $complaints->id }} })"
                               class="btn btn-outline-warning btn-sm" style="font-size:13px;">
                               Credit Note
                            </a>
-                        </div>
-                     @else
-                        @if($complaints->status == 0 && $complaints->ready_to_dispatch == 0)
-                              <a href="javascript:;"
-                                 @click="$dispatch('openRDispatch', { value: 'RWR', id: {{ $complaints->id }} })"
+                     @else 
+                       @if($complaints->status == 0)
+                           <a href="javascript:;"
+                                 @click="$dispatch('openRDispatch', { value: 'replacement', id: {{ $complaints->id }} })"
                                  class="btn btn-outline-warning btn-sm" style="font-size:13px;">
-                              RWR
+                              Replacement
                               </a>
-
-                              <a href="javascript:;" wire:click="readyToDispatch" class="btn btn-outline-warning btn-sm" style="font-size:13px;">
-                                 Ready To Dispatch
-                              </a>
-
-                              <a href="javascript:;"
-                                 @click="$dispatch('openRDispatch', { value: 'creditNotes', id: {{ $complaints->id }} })"
-                                 class="btn btn-outline-warning btn-sm" style="font-size:13px;">
-                                 Credit Note
-                              </a>
-                        @else
-                          @if($complaints->status == 0)
-                              <a href="javascript:;"
-                                    @click="$dispatch('openRDispatch', { value: 'replacement', id: {{ $complaints->id }} })"
-                                    class="btn btn-outline-warning btn-sm" style="font-size:13px;">
-                                 Replacement
-                                 </a>
                               @if($complaints->ready_to_dispatch == 1)
-                              <a href="javascript:;" wire:click="confirmReleaseReadyDispatch"
-                                 class="btn btn-outline-danger btn-sm" style="font-size:13px;">
-                                 Released
-                              </a>
-                              @endif
-                           @elseif($complaints->dispatch_status == 0 && $complaints->status == 1)
-                            <a href="javascript:;" @click="$dispatch('openDispatch', { id: {{ $complaints->id }} })"
-                               class="btn btn-outline-warning btn-sm d-none"> Dispatch
-                              </a>
-                           @endif
+                                 <a href="javascript:;" wire:click="confirmReleaseReadyDispatch"
+                                    class="btn btn-outline-danger btn-sm" style="font-size:13px;">
+                                    Released
+                                 </a>
+                               @endif
+                        @elseif($complaints->dispatch_status == 0 && $complaints->status == 1)
+                         <a href="javascript:;" @click="$dispatch('openDispatch', { id: {{ $complaints->id }} })"
+                            class="btn btn-outline-warning btn-sm d-none"> Dispatch
+                           </a>
                         @endif
                      @endif
                   </div>
@@ -454,7 +440,8 @@
                            </div>
                         </div>
                         @endif
-
+                       
+                        <!-- timeline item 3 -->
                         @if(count($activityTimeline) > 0)
                         @foreach($activityTimeline as $event)
                         @php
@@ -473,14 +460,15 @@
                               <div class="card radius-15">
                                  <div class="card-header">
                                     <h6 class="card-title mb-0">{{ $title }}
-                                       <span class="float-end {{ $textColor }} small">{{ $eventTime }}</span>
+                                      <span class="float-end {{ $textColor }} small">{{ $eventTime }}</span>
                                     </h6>
                                  </div>
                                  <div class="card-body">
                                     <p class="card-text">
                                        @if($isStatusOnly)
                                        @if($eventType === 'rwr')
-                                       Receive Type: <b>{{ ucwords($complaints->delivery_receiveType ?? 'NA') }}</b><br>
+                                       Receive Type: <b>{{ ucwords($complaints->delivery_receiveType ?? 'NA') }}</b>
+
                                        @if(!empty($complaints->RwrRemark))
                                        Remark: <b>{{ $complaints->RwrRemark }}</b>
                                        @endif
@@ -488,7 +476,8 @@
                                        Credit Note Status Updated
                                        @endif
                                        @elseif(!empty($event['products']) && count($event['products']) > 0)
-                                       {{ $serialTitle }}:<br>
+                                       {{ $serialTitle }}:
+
                                        @foreach($event['products'] as $productStock)
                                        @php $eventSn = convertSerialNumber($productStock->jobcard_serial_numbers, $productStock); @endphp
                                        <b>{{ $eventSn }}</b>
@@ -530,7 +519,8 @@
                                     <p class="card-text">
                                        @if($isStatusOnly)
                                        @if($eventType === 'rwr')
-                                       Receive Type: <b>{{ ucwords($complaints->delivery_receiveType ?? 'NA') }}</b><br>
+                                       Receive Type: <b>{{ ucwords($complaints->delivery_receiveType ?? 'NA') }}</b>
+
                                        @if(!empty($complaints->RwrRemark))
                                        Remark: <b>{{ $complaints->RwrRemark }}</b>
                                        @endif
@@ -538,7 +528,8 @@
                                        Credit Note Status Updated
                                        @endif
                                        @elseif(!empty($event['products']) && count($event['products']) > 0)
-                                       {{ $serialTitle }}:<br>
+                                       {{ $serialTitle }}:
+
                                        @foreach($event['products'] as $productStock)
                                        @php $eventSn = convertSerialNumber($productStock->jobcard_serial_numbers, $productStock); @endphp
                                        <b>{{ $eventSn }}</b>
@@ -551,7 +542,8 @@
                            @endif
                         </div>
                         @endforeach
-                        @endif                        
+                        @endif      
+                        
                      </div>
                   </div>
                </div>
@@ -560,101 +552,98 @@
       </div>
    </div>
 
+      {{-- dev start 14-03-2026 --}}
 
-   {{-- dev start 14-03-2026 --}}
+   <div class="modal @if ($showModal) show @endif" tabindex="-1" style="opacity:1; background-color:#0606068c; display:@if ($showModal) block @endif">
+         <div class="modal-dialog modal-lg modal-dialog-centered">
+         <div class="modal-content">
+               <form wire:submit.prevent="sendDispatchMessage">
+                  <div class="modal-header">
+                     <h4 class="modal-title">
+                           Ready to Dispatch - {{ $complaints->complain_code }}
+                     </h4>
+                     <button type="button" class="btn-close" wire:click="$set('showModal', false)"
+                           data-bs-dismiss="modal" aria-label="Close"></button>
+                  </div>
+                  <div class="modal-body py-3">
+                     @csrf
+                     <div class="row g-3">
+                        <div class="col-md-6">
+                           <div class="form-group">
+                              <label class="form-label">Complaint Number</label>
+                              <input type="text" wire:model="complaintNumber" class="form-control bg-light" readonly>
+                           </div>
+                           @error('defectiveproduct') <span class="text-danger error">{{ $message }}</span> @enderror
+                           </div>
 
-        <div class="modal @if ($showModal) show @endif" tabindex="-1" style="opacity:1; background-color:#0606068c; display:@if ($showModal) block @endif">
-      <div class="modal-dialog modal-lg modal-dialog-centered">
-        <div class="modal-content">
-            <form wire:submit.prevent="sendDispatchMessage">
-                <div class="modal-header">
-                    <h4 class="modal-title">
-                        Ready to Dispatch - {{ $complaints->complain_code }}
-                    </h4>
-                    <button type="button" class="btn-close" wire:click="$set('showModal', false)"
-                        data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-               <div class="modal-body py-3">
-                    @csrf
-                  <div class="row g-3">
-                     <div class="col-md-6">
-                        <div class="form-group">
-                           <label class="form-label">Complaint Number</label>
-                           <input type="text" wire:model="complaintNumber" class="form-control bg-light" readonly>
+                        <div class="col-md-6">
+                           <div class="form-group">
+                              <label class="form-label">Product Name<sup class="text-danger">*</sup></label>
+                              <input type="text" wire:model="defectiveproduct" class="form-control bg-light" readonly>
+                           </div>
+                           @error('defectiveproduct') <span class="text-danger error">{{ $message }}</span> @enderror
+                           </div>
+
+                        @if ($isSerialNumber)
+                        <div class="col-md-12">
+                           <div class="form-group">
+                              <label class="form-label">Original Serial Number</label>
+                              <textarea class="form-control bg-light" wire:model="defectiveSerialNumber" readonly rows="3">{{$defectiveSerialNumber}}</textarea>
+                           </div>
+                           @error('defectiveproduct') <span class="text-danger error">{{ $message }}</span> @enderror
+                           </div>
+
+                        <div class="col-md-12">
+                           <div class="form-group mb-0">
+                              <label for="file" class="form-label">Replacement Serial Number<sup class="text-danger">*</sup></label>
+                              <select class="form-select" wire:model="serialNoFile">
+                                 <option value="">Select Serial Number</option>
+                                 @foreach($selectreplacenos as $productSerialNumber)
+                                 <option value="{{ $productSerialNumber->serial_number }}">
+                                    {{ $productSerialNumber->serial_number }}
+                                 </option>
+                                 @endforeach
+                              </select>
+                              @error('serialNoFile') <span class="error text-danger">{{ $message }}</span> @enderror
+                           </div>
                         </div>
-                        @error('defectiveproduct') <span class="text-danger error">{{ $message }}</span> @enderror
+                        @else
+                        <div class="col-md-12">
+                           <div class="form-group">
+                              <label class="form-label">Quantity</label>
+                              <input type="text" class="form-control bg-light" wire:model="defectiveSerialNumber" readonly>
+                           </div>
                         </div>
 
-                     <div class="col-md-6">
-                        <div class="form-group">
-                           <label class="form-label">Product Name<sup class="text-danger">*</sup></label>
-                           <input type="text" wire:model="defectiveproduct" class="form-control bg-light" readonly>
+                        <div class="col-md-12 d-none">
+                           <div class="form-group mb-0">
+                              <input type="text" class="form-control" wire:model="unknownSerialQty"
+                                 placeholder="Enter Unknown Serial Number Qty" value="1">
+                           </div>
                         </div>
-                        @error('defectiveproduct') <span class="text-danger error">{{ $message }}</span> @enderror
-                        </div>
+                        @endif
 
-                     @if ($isSerialNumber)
-                     <div class="col-md-12">
-                        <div class="form-group">
-                           <label class="form-label">Original Serial Number</label>
-                           <textarea class="form-control bg-light" wire:model="defectiveSerialNumber" readonly rows="3">{{$defectiveSerialNumber}}</textarea>
-                        </div>
-                        @error('defectiveproduct') <span class="text-danger error">{{ $message }}</span> @enderror
-                        </div>
-
-                     <div class="col-md-12">
-                        <div class="form-group mb-0">
-                           <label for="file" class="form-label">Replacement Serial Number<sup class="text-danger">*</sup></label>
-                           <select class="form-select" wire:model="serialNoFile">
-                              <option value="">Select Serial Number</option>
-                              @foreach($selectreplacenos as $productSerialNumber)
-                              <option value="{{ $productSerialNumber->serial_number }}">
-                                 {{ $productSerialNumber->serial_number }}
-                              </option>
-                              @endforeach
-                           </select>
-                           @error('serialNoFile') <span class="error text-danger">{{ $message }}</span> @enderror
-                        </div>
+                        <div class="col-md-12">
+                           <div class="rounded border bg-light px-3 py-2 small text-secondary">
+                              Available stock: {{ $maxQuantity ?? 0 }}
+                           </div>
+                           </div>
                      </div>
-                     @else
-                     <div class="col-md-12">
-                        <div class="form-group">
-                           <label class="form-label">Quantity</label>
-                           <input type="text" class="form-control bg-light" wire:model="defectiveSerialNumber" readonly>
-                        </div>
+                     <div class="modal-footer mt-4 px-0 pb-0">
+                           <button type="button" class="btn btn-secondary" wire:click="$set('showModal', false)"
+                              data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary" wire:loading.attr="disabled">
+                              Create
+                              <i class="spinner-border spinner-border-sm" wire:loading></i>
+                           </button>
                      </div>
-
-                     <div class="col-md-12 d-none">
-                        <div class="form-group mb-0">
-                           <input type="text" class="form-control" wire:model="unknownSerialQty"
-                              placeholder="Enter Unknown Serial Number Qty" value="1">
-                        </div>
-                     </div>
-                     @endif
-
-                     <div class="col-md-12">
-                        <div class="rounded border bg-light px-3 py-2 small text-secondary">
-                           Available stock: {{ $maxQuantity ?? 0 }}
-                        </div>
-                        </div>
-                    </div>
-                  <div class="modal-footer mt-4 px-0 pb-0">
-                        <button type="button" class="btn btn-secondary" wire:click="$set('showModal', false)"
-                            data-bs-dismiss="modal">Cancel</button>
-                     <button type="submit" class="btn btn-primary" wire:loading.attr="disabled">
-                             Create
-                            <i class="spinner-border spinner-border-sm" wire:loading></i>
-                        </button>
-                    </div>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
+                  </div>
+               </form>
+         </div>
+      </div>
+   </div>
 
    {{-- dev end 14-03-2026 --}}
-
-
 
    @if($complaints->dispatch_status == 0 && $complaints->status == 1)
    <livewire:user.complaint.dispatch />

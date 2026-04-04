@@ -87,6 +87,12 @@
                         <br>
                         <!--GSTIN No.: {{ADMIN_GSTNO}}-->
                     </p>
+                     <p>
+                         <br>
+                        <strong>Mobile No.</strong>-
+                       {{ $admin->phone }}<br>
+                      
+                    </p>
                 </td>
                 
             </tr>

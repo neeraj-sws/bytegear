@@ -21,12 +21,13 @@ use App\Imports\ProductStockImport;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Reader\Exception;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 
 
 class AddJobcardController extends Component
 {
 
-    public $stoa_date,$vertical_mobile,$remark,$date, $serviceCenter,$product_id,$materialCode,$stockWithSerailNumber,$stockWithOutSerailNumber,$unknownSerialQty,$productStock_id,$plant="Indore Hub",$productStockChallan_id,$time,$quantity,$file,$admin_id;
+    public $stoa_date,$vertical_mobile,$remark,$date, $serviceCenter,$product_id,$materialCode,$stockWithSerailNumber,$stockWithOutSerailNumber,$unknownSerialQty,$productStock_id,$plant="Indore Hub",$productStockChallan_id,$time,$quantity,$file,$admin_id,$code;
     public $selectedProducts = [], $selectedSerialNumbers = [], $allocatedQty = [] ,$productStocks,$serailNumber =[],$productSerialNumber=[],$products = [];
     public $showModal=false,$isEdit=false,$user_id,$productIdss,$AllserialNumbers=[];
     
@@ -53,6 +54,7 @@ class AddJobcardController extends Component
        $this->date = date('Y-m-d');
        $this->setting  =  Setting::where('meta_key','quantity')->first();
        $this->productStocks = collect();
+       $this->code = time() . random_int(1000, 9999);
     }
     
     #[Layout('components.layouts.erp')]
@@ -195,15 +197,38 @@ class AddJobcardController extends Component
                     $jobcardSerialNumber = JobcardSerialNumber::where('product_id',$this->product_id)->where('is_fresh','!=',1)->whereIn('serial_number',$serialNumbers)->get();
                    
                     if($jobcardSerialNumber->count() > 0){ 
-                         $this->dispatch('swal:toast', ['type' => 'error','title'=>'', 'message' => 'Serial number already exists.']);
+                        $existingSerialNumbers = $jobcardSerialNumber->pluck('serial_number')->toArray();
+
+                         $this->dispatch('swal:toast', ['type' => 'error','title'=>'', 'message' => 'Serial number already exists: '. implode(', ', $existingSerialNumbers)]);
                          return;
                     }
                     
+                   
+                    JobcardSerialNumber::where('is_unknown_serailnumber', 0)
+                    ->where('in_progress', 1)
+                    ->where('is_erp',3)
+                    ->whereIn('serial_number', $serialNumbers)
+                    ->where(function ($query) {
+                            $query->where('code', '!=', $this->code)->orWhereNull('code');
+                     })
+                    ->delete();
                     
                      $newSerial2 = JobcardSerialNumber::where('is_unknown_serailnumber',0)->where('in_progress',1)->whereIn('serial_number',$serialNumbers)->whereNot('jobcard_product_id',$product_stock_id->id)->get();
                     
                      if($newSerial2->count() > 0){ 
-                         $this->dispatch('swal:toast', ['type' => 'error','title'=>'', 'message' => 'Serial number already exists.']);
+                        $existingSerialNumbers = $newSerial2->pluck('serial_number')->toArray();
+
+                         $this->dispatch('swal:toast', ['type' => 'error','title'=>'', 'message' => 'Serial number already exists.'. implode(', ', $existingSerialNumbers)]);
+                         return;
+                    }
+                    
+                    
+                    $newSerial3 = JobcardSerialNumber::where('is_erp',0)->whereIn('serial_number',$serialNumbers)->get();
+                    
+                     if($newSerial3->count() > 0){ 
+                        $existingSerialNumbers = $newSerial3->pluck('serial_number')->toArray();
+
+                         $this->dispatch('swal:toast', ['type' => 'error','title'=>'', 'message' => 'Serial number already exists: '. implode(', ', $existingSerialNumbers)]);
                          return;
                     }
             
@@ -212,7 +237,7 @@ class AddJobcardController extends Component
                         $serialNumber = trim($serialNumber);
                        
                             if (in_array($serialNumber, $this->AllserialNumbers)) {
-                                $this->dispatch('swal:toast', ['type' => 'error','title'=>'', 'message' => 'Duplicate value found.']);
+                                $this->dispatch('swal:toast', ['type' => 'error','title'=>'', 'message' => 'Duplicate value found:'. $serialNumber]);
                                 return;
                             } else {
                                 $this->AllserialNumbers[] = $serialNumber;
@@ -237,6 +262,7 @@ class AddJobcardController extends Component
                          $newSerial->is_erp=3;
                          $newSerial->in_progress = 1;
                          $newSerial->jobcard_product_id = $product_stock_id->id;
+                         $newSerial->code = $this->code;
                          $newSerial->save();
                      }else{
                      $newSerial = JobcardSerialNumber::create([
@@ -247,6 +273,7 @@ class AddJobcardController extends Component
                             'serial_number' => $serial,
                             'is_fresh' => 1,
                             'in_progress' => 1,
+                            'code'=>$this->code
                         ]);
                     }
             
@@ -265,6 +292,7 @@ class AddJobcardController extends Component
                             'is_admin' => 2,
                             'is_erp' => 3,
                             'in_progress' => 1,
+                            'code'=>$this->code
                         ]);
                         $sids[] = $unknownSerialnumber->id;
                     }else{
@@ -277,6 +305,7 @@ class AddJobcardController extends Component
                             'is_fresh' => 1,
                             'is_unknown_serailnumber' => 1,
                             'in_progress' => 1,
+                            'code'=>$this->code
                         ]);
                 
                         $sids[] = $sn->id;
@@ -319,7 +348,7 @@ class AddJobcardController extends Component
 
     public function resetModelForm()
     {
-        $this->reset(['product_id', 'materialCode', 'quantity','unknownsSerialNumber', 'file','showModal']);
+        $this->reset(['product_id', 'materialCode', 'quantity','unknownsSerialNumber', 'file','showModal','tags']);
         $this->resetErrorBag(); 
     }
     

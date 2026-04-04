@@ -146,20 +146,17 @@ class JobcardController extends Component
         $this->resetErrorBag();
         $this->isEdit = false; 
         $this->showModal = true; 
-        $this->icon ="";
-        $this->icon_id ="";
-         $this->iconName = "";
     }
 
     public function store()
     {
         $this->validate([
-            'icon' => 'required',
+            // 'tranjectId' => 'required',
             'billNoDispach' => 'required',
             'currierName' => 'required',
             'dateOfDispach' => 'required',
         ], [
-            'icon.required' => 'The Choose File field is required.',
+            // 'tranjectId.required' => 'The docket detail is required.',
         ]);
         
         
@@ -171,7 +168,7 @@ class JobcardController extends Component
             'dateOfDispach' => $this->dateOfDispach,
             'billNoDispach' => $this->billNoDispach,
             'currierName' => $this->currierName,
-            'file_id' => $this->icon_id ?? 0,
+            'file_id' => $this->icon->id ?? 0,
             'jobcard_id' => $emp->id,
             'status' => 1,
         ]);
@@ -208,9 +205,8 @@ class JobcardController extends Component
               $uploadid = UploadImage::create([
                 "file" => $this->iconName,
             ]);
-            $this->iconName = $uploadid->file;
-            $this->icon_id = $uploadid->id;
-          
+            $this->icon = $uploadid;
+           // echo $this->icon->file; die;
          } 
     
         $this->dispatch('swal:toast', ['type' => 'success', 'title' => 'Transaction details image uploaded',]); 

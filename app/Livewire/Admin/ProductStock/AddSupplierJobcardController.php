@@ -130,27 +130,12 @@ class AddSupplierJobcardController extends Component
         $product = Product::find($id);
         if ($product) {
             $this->materialCode = $product->hsn_number;
-            $this->unknownsSerialNumber = $product->unknown_serial_number;
-            $this->maxQuantity = JobcardSerialNumber::where('product_id', $this->product_id)
-                ->where('is_supplier', 1)->where('is_admin', 0)
-                ->where('is_damage', 1)->where('is_garbage', 0)->where('is_replaced', 0)->count();
+            $this->unknownsSerialNumber = $product->unknown_serial_number;           
+        
+            $productstock=JobcardSerialNumber::where('product_id',$this->product_id)->where('is_supplier',1)->where('is_admin',0)->where('is_damage',1)->where('is_garbage',0)->where('is_replaced',0)->count();
+            $this->maxQuantity = $productstock;
         }
-        $this->serailNumber = [];
-        $this->quantity = 0;
-        $this->productSerialNumber = [];
-        // Dropdown only for damage (product_type=2) — load supplier's damage serials
-        if ($this->product_type == 2 && $this->unknownsSerialNumber == 0 && $this->product_id && $this->supplier_id) {
-            $alreadyUsedIds = JobCardProduct::where('time', $this->time)
-                ->where('product_id', $this->product_id)->pluck('id');
-            $excludeSerialIds = JobcardSerialNumber::whereIn('jobcard_product_id', $alreadyUsedIds)
-                ->pluck('id')->toArray();
-            $this->productSerialNumber = JobcardSerialNumber::where('is_unknown_serailnumber', 0)
-                ->where('product_id', $this->product_id)
-                ->where('is_supplier', 1)->where('supplier_id', $this->supplier_id)
-                ->where('is_damage', 1)->where('is_garbage', 0)->where('is_replaced', 0)
-                ->whereNotIn('id', $excludeSerialIds)
-                ->get();
-        }
+        
     }
     
     public function updatedSupplierId($value)
@@ -174,199 +159,277 @@ class AddSupplierJobcardController extends Component
     
 
     public function storeSerialNumber()
-{
+{ 
+    // ---------------------------
+    // STEP 1: Validation Rules
+    // ---------------------------
     $validations = [
         'product_id' => 'required',
-        'quantity'   => 'required',
+        'quantity' => 'required',
     ];
-
+    
+    // Agar unknown serial number 0 hai to user ko excel ya manual serial numbers dene honge
     if ($this->unknownsSerialNumber == 0) {
-        if ($this->type == 'excel') {
+        if($this->type == 'excel'){
             $validations['file'] = 'required|mimes:xlsx,xls';
-        } elseif ($this->type == 'dropdown' && $this->product_type == 2) {
-            $validations['serailNumber'] = 'required|array|min:1';
         } else {
             $validations['tags'] = 'required|string';
         }
-    }
+    } 
+  
+    // ---------------------------
+    // STEP 2: Fetch available serials for validation
+    // ---------------------------
+    $unknownsSerialNumber = JobcardSerialNumber::where('product_id',$this->product_id)->where('is_garbage',0)->where('is_replaced',0)
+        ->where('is_supplier',1)->where('supplier_id',$this->supplier_id)->get();
 
-    // For dropdown (damage only): set quantity from selected count
-    if ($this->unknownsSerialNumber == 0 && $this->type == 'dropdown' && $this->product_type == 2) {
-        $this->quantity = is_array($this->serailNumber) ? count($this->serailNumber) : 0;
-        if ($this->quantity == 0) {
-            $this->dispatch('swal:toast', ['type' => 'error', 'message' => 'Please select stock serial numbers.']);
-            return;
+    // ---------------------------
+    // STEP 3: Validate quantity based on transfer type
+    // ---------------------------
+    
+        if($this->product_type == 1){
+            if($this->quantity > $unknownsSerialNumber->where('is_damage',1)->count() || $this->quantity == 0){
+                $message = "The quantity must be equal to " . $unknownsSerialNumber->where('is_damage',1)->count() . ".";
+                $this->dispatch('swal:toast', ['type' => 'error', 'message' => $message]);
+                return;
+            }
+        } elseif($this->product_type == 2){
+            if($this->quantity > $unknownsSerialNumber->where('is_damage',1)->count() || $this->quantity == 0){
+                $message = "The quantity must be equal to " . $unknownsSerialNumber->where('is_damage',1)->count() . ".";
+                $this->dispatch('swal:toast', ['type' => 'error', 'message' => $message]);
+                return;
+            }
         }
-    }
 
+    // ---------------------------
+    // STEP 4: Run the validation
+    // ---------------------------
     $this->validate($validations);
-
-    // Quantity check against available supplier stock
-    $supplierSerials = JobcardSerialNumber::where('product_id', $this->product_id)
-        ->where('is_garbage', 0)->where('is_replaced', 0)
-        ->where('is_supplier', 1)->where('supplier_id', $this->supplier_id)->get();
-
-    if ($this->product_type == 2) {
-        $available = $supplierSerials->where('is_damage', 1)->count();
-        if ($this->quantity > $available || $this->quantity == 0) {
-            $this->dispatch('swal:toast', ['type' => 'error', 'message' => "The quantity must be equal to {$available}." ]);
-            return;
-        }
-    }
-
-    $productData = Product::find($this->product_id);
+    
+    
+    
+      // ---------------------------------------------------
+    // STEP 6: Create JobCardProduct entry
+    // ---------------------------------------------------
+    $productData = Product::where('id',$this->product_id)->first();
+        
     $product_stock_id = JobCardProduct::create([
-        'product_id'    => $this->product_id,
-        'quantity'      => $this->quantity,
-        'time'          => $this->time,
-        'price'         => $productData->price,
-        'tax'           => $productData->tex,
-        'commission'    => $productData->commission ?? 0,
-        'is_id'         => $this->user_id,
+        'product_id' => $this->product_id, 
+        'quantity' => $this->quantity,
+        'time'=>$this->time,
+        'price' => $productData->price,
+        'tax'=> $productData->tex,
+        'commission'=> $productData->commission ?? 0,
+        'is_id' => $this->user_id,
         'reciever_type' => 10,
-        'is_damage'     => $this->is_product_type == 1 ? 0 : 1,
+        'is_damage' => $this->is_product_type == 1 ? 0 : 1,
     ]);
 
+    $serialNumbers = [];
     $sids = [];
 
-    if ($this->unknownsSerialNumber == 0) {
+    // ---------------------------------------------------
+    // STEP 5: Handle case when unknown serial number = 0
+    // ---------------------------------------------------
+    if($this->unknownsSerialNumber == 0){
+        
+        $serialNumbers = [];
+        $duplicates = [];
 
-        if ($this->type == 'dropdown' && $this->product_type == 2) {
-            // Damage dropdown: verify selected IDs belong to this supplier
-            $selectedIds = array_values(array_unique(array_map('intval', $this->serailNumber)));
-            $dbSerials = JobcardSerialNumber::where('is_unknown_serailnumber', 0)
-                ->where('product_id', $this->product_id)
-                ->where('is_supplier', 1)->where('supplier_id', $this->supplier_id)
-                ->where('is_damage', 1)->where('is_garbage', 0)->where('is_replaced', 0)
-                ->whereIn('id', $selectedIds)->get();
-            if ($dbSerials->count() != count($selectedIds)) {
-                $this->dispatch('swal:toast', ['type' => 'error', 'message' => 'Serial number not matched.']);
-                return;
+        // ---------------------------
+        // 5A: Collect serial numbers
+        // ---------------------------
+        if($this->type == 'excel'){
+            // Excel import
+            $spreadsheet = IOFactory::load($this->file->getRealPath());
+            $sheet = $spreadsheet->getActiveSheet();
+            $highestRow = $sheet->getHighestDataRow();
+            for ($row = 2; $row <= $highestRow; $row++) {
+                $serialNumber = trim($sheet->getCell('A' . $row)->getValue());
+                if ($serialNumber) {
+                    if (in_array($serialNumber, $serialNumbers)) {
+                        $duplicates[] = $serialNumber; 
+                    } else {
+                        $serialNumbers[] = $serialNumber;
+                    }
+                }
             }
-            foreach ($dbSerials as $record) {
-                $sids[] = $record->id;
-                $record->update(['jobcard_product_id' => $product_stock_id->id]);
-            }
-
         } else {
-            $serialNumbers = [];
-            $duplicates = [];
-
-            if ($this->type == 'excel') {
-                $spreadsheet = IOFactory::load($this->file->getRealPath());
-                $sheet = $spreadsheet->getActiveSheet();
-                $highestRow = $sheet->getHighestDataRow();
-                for ($row = 2; $row <= $highestRow; $row++) {
-                    $serialNumber = trim($sheet->getCell('A' . $row)->getValue());
-                    if ($serialNumber) {
-                        in_array($serialNumber, $serialNumbers) ? $duplicates[] = $serialNumber : $serialNumbers[] = $serialNumber;
-                    }
-                }
-            } else {
-                foreach (explode(',', $this->tags) as $row) {
-                    $serialNumber = trim($row);
-                    if ($serialNumber) {
-                        in_array($serialNumber, $serialNumbers) ? $duplicates[] = $serialNumber : $serialNumbers[] = $serialNumber;
+            // Manual entry
+            $tags_arr = explode(',',$this->tags);
+            foreach ($tags_arr as $row) {
+                $serialNumber = trim($row);
+                if ($serialNumber) {
+                    if (in_array($serialNumber, $serialNumbers)) {
+                        $duplicates[] = $serialNumber; 
+                    } else {
+                        $serialNumbers[] = $serialNumber;
                     }
                 }
             }
+        }
 
-            if (!empty($duplicates)) {
-                $this->dispatch('swal:toast', ['type' => 'error', 'message' => 'Duplicate serial number found!']);
-                return;
-            }
-
+        // ---------------------------
+        // 5B: Check for duplicates & quantity match
+        // ---------------------------
+        if(empty($duplicates)){
             $count = count($serialNumbers);
+
             if ($count !== (int) $this->quantity) {
-                $this->dispatch('swal:toast', ['type' => 'error', 'message' => 'Quantity is not match.']);
+                $this->dispatch('swal:toast', ['type' => 'error', 'message' => "Quantity is not match."]);
                 return;
             }
 
-            if ($this->product_type == 1) {
-                // Fresh: serials must be brand new (not exist anywhere)
-                $existing = JobcardSerialNumber::whereIn('serial_number', $serialNumbers)->count();
-                if ($existing > 0) {
-                    $this->dispatch('swal:toast', ['type' => 'error', 'message' => 'Serial number must be unique.']);
-                    return;
-                }
-                foreach ($serialNumbers as $serial) {
-                    $sn = JobcardSerialNumber::create([
-                        'product_id'             => $this->product_id,
-                        'jobcard_product_id'      => $product_stock_id->id,
-                        'is_admin'               => 2,
-                        'serial_number'          => $serial,
-                        'is_damage'              => 0,
-                        'is_fresh'               => 1,
-                        'is_supplier'            => 3,
-                        'is_unknown_serailnumber'=> 0,
-                        'supplier_id'            => $this->supplier_id,
-                        'new_item'               => 1,
-                        'in_progress'            => 1,
-                    ]);
-                    $sids[] = $sn->id;
-                }
+            // Check serial numbers in JobcardSerialNumber (existing records only)
+            $adminSerialNumber = JobcardSerialNumber::where('is_unknown_serailnumber',0)
+                ->where('product_id',$this->product_id)
+                ->where('is_supplier',1)
+                ->where('supplier_id',$this->supplier_id)
+                ->whereIn('serial_number',$serialNumbers)->where('is_garbage',0)->where('is_replaced',0)
+                ->get();
+                
+                
+                
+            $adminSendcount = 0;    
+            $needToCheck=1;    
+                
+                
+       
+        if($this->product_type == 1){
+             $adminSerialNumber = JobcardSerialNumber::whereIn('serial_number',$serialNumbers)->get();
+                
+            $adminSendcount = $adminSerialNumber->count();
+             $needToCheck=0;  
+            if ($adminSendcount > 0) {
+                
+                $this->dispatch('swal:toast', [
+                    'type' => 'error',
+                    'message' => "Serial number must be unique."
+                ]);
+                return;
+            }
+            
+        } elseif($this->product_type == 2){
+             $adminSendcount = $adminSerialNumber->where('is_damage',1)->count();
+        }
+           
+                
+                //echo $count.'-'.$adminSendcount;die;
+                
+                
+        if($needToCheck == 1){
+            // Agar Excel ke serials ka count aur DB count mismatch kare
+            if($adminSendcount != $count){ 
+                $this->dispatch('swal:toast', [
+                    'type' => 'error',
+                    'message' => "Serial number not matched"
+                ]);
+                return;
+            }
 
-            } else {
-                // Damage manual/excel: must exist in supplier's stock
-                $dbSerials = JobcardSerialNumber::where('is_unknown_serailnumber', 0)
-                    ->where('product_id', $this->product_id)
-                    ->where('is_supplier', 1)->where('supplier_id', $this->supplier_id)
-                    ->whereIn('serial_number', $serialNumbers)
-                    ->where('is_damage', 1)->where('is_garbage', 0)->where('is_replaced', 0)->get();
-                if ($dbSerials->count() != $count || $dbSerials->count() <= 0) {
-                    $this->dispatch('swal:toast', ['type' => 'error', 'message' => 'Serial number not matched.']);
-                    return;
+            if ($adminSendcount <= 0) {  
+                $this->dispatch('swal:toast', [
+                    'type' => 'error',
+                    'message' => "Serial number not matched"
+                ]);
+                return;
+            }
+        }
+// echo $count.'-'.$adminSendcount;die;
+        } else {
+            // Duplicate serials in file
+            $this->dispatch('swal:toast', ['type' => 'error', 'message' => "Duplicate serial number found in the Excel file!"]);
+            return;
+        }
+  
+      
+        if($this->product_type == 1){
+             foreach ($serialNumbers as $serial) {
+                       $sn= JobcardSerialNumber::create([
+                            'product_id' => $product_stock_id->product_id,
+                            'jobcard_product_id' => $product_stock_id->id,
+                            'is_admin' => 2,
+                            'serial_number' =>$serial, 
+                            'is_damage' => 0, 
+                            'is_fresh' => 1, 
+                            'is_supplier' => 3, 
+                            'is_unknown_serailnumber' => 0, 
+                            'supplier_id' => $this->supplier_id, 
+                            'new_item'=>1,
+                            'in_progress'=>1
+                        ]);
+                        
+                        $sids[] = $sn->id;
+                        
+                     }
+            
+        }else{
+             foreach ($serialNumbers as $serial) {
+               $existingRecord = JobcardSerialNumber::where('product_id',$this->product_id)
+                    ->where('serial_number', $serial)->where('is_garbage',0)->where('is_replaced',0)
+                    ->first();
+    
+                if ($existingRecord) {
+                    $sids[] = $existingRecord->id;
+                    $existingRecord->update(['jobcard_product_id' => $product_stock_id->id]);
                 }
-                foreach ($serialNumbers as $serial) {
-                    $rec = $dbSerials->firstWhere('serial_number', $serial);
-                    if ($rec) {
-                        $sids[] = $rec->id;
-                        $rec->update(['jobcard_product_id' => $product_stock_id->id]);
+             }
+            // NOTE: Agar record nahi mila → koi new insert nahi hota
+        }
+        
+      
+
+   
+    } else {
+        
+           if($this->product_type == 1){
+                for($i = 1; $i  <= $this->quantity; $i++){
+                     $sn = JobcardSerialNumber::create([
+                            'product_id' => $this->product_id,
+                            'jobcard_product_id' => $product_stock_id->id,
+                            'is_admin' => 2,
+                            'is_supplier'=>3,
+                            'supplier_id' => $this->supplier_id,
+                            'serial_number' => creatUnknownSerialNumber($this->product_id),
+                            'is_damage' => 0,
+                            'is_fresh' => 1, 
+                            'is_unknown_serailnumber' => 1,
+                            'new_item'=>1,
+                            'in_progress' => 1,
+                        ]);
+                        
+                      $sids[] = $sn->id;
+                }
+            } elseif($this->product_type == 2){
+                for($i = 1; $i  <= $this->quantity; $i++){
+                    $adminSerialNumber = JobcardSerialNumber::where('is_unknown_serailnumber',1)
+                        ->where('product_id',$this->product_id)
+                        ->where('is_supplier',1)->where('supplier_id',$this->supplier_id)->where('is_damage',1)->whereNot('jobcard_product_id',$product_stock_id->id)->where('is_garbage',0)->where('is_replaced',0)->first();
+       
+                    if ($adminSerialNumber) {
+                        $sids[] = $adminSerialNumber->id;
+                        $adminSerialNumber->update(['jobcard_product_id' => $product_stock_id->id]);
                     }
                 }
             }
-        }
+        
 
-    } else {
-        // Unknown serial number product
-        if ($this->product_type == 1) {
-            for ($i = 1; $i <= $this->quantity; $i++) {
-                $sn = JobcardSerialNumber::create([
-                    'product_id'             => $this->product_id,
-                    'jobcard_product_id'      => $product_stock_id->id,
-                    'is_admin'               => 2,
-                    'is_supplier'            => 3,
-                    'supplier_id'            => $this->supplier_id,
-                    'serial_number'          => creatUnknownSerialNumber($this->product_id),
-                    'is_damage'              => 0,
-                    'is_fresh'               => 1,
-                    'is_unknown_serailnumber'=> 1,
-                    'new_item'               => 1,
-                    'in_progress'            => 1,
-                ]);
-                $sids[] = $sn->id;
-            }
-        } elseif ($this->product_type == 2) {
-            for ($i = 1; $i <= $this->quantity; $i++) {
-                $rec = JobcardSerialNumber::where('is_unknown_serailnumber', 1)
-                    ->where('product_id', $this->product_id)
-                    ->where('is_supplier', 1)->where('supplier_id', $this->supplier_id)
-                    ->where('is_damage', 1)->where('is_garbage', 0)->where('is_replaced', 0)
-                    ->whereNot('jobcard_product_id', $product_stock_id->id)->first();
-                if ($rec) {
-                    $sids[] = $rec->id;
-                    $rec->update(['jobcard_product_id' => $product_stock_id->id]);
-                }
-            }
-        }
     }
-
+    
     $product_stock_id->jobcard_serial_numbers = json_encode($sids);
     $product_stock_id->save();
 
-    $this->dispatch('swal:toast', ['type' => 'success', 'title' => '', 'message' => 'Item added successfully!']);
+    // ---------------------------
+    // STEP 9: Final response
+    // ---------------------------
+    $this->dispatch('swal:toast', [
+        'type' => 'success',
+        'title'=>'',
+        'message'=>'Excel file uploaded successfully!'
+    ]);
+
     $this->resetModelForm();
-    $this->showModal = false;
+    $this->showModal = false; 
 }
 
       
@@ -386,8 +449,8 @@ class AddSupplierJobcardController extends Component
 
     public function resetModelForm()
     {
-        $this->reset(['product_id', 'materialCode', 'quantity', 'file', 'unknownsSerialNumber', 'showModal', 'tags', 'serailNumber', 'productSerialNumber']);
-        $this->resetErrorBag();
+        $this->reset(['product_id', 'materialCode', 'quantity', 'file','unknownsSerialNumber', 'showModal','tags']);
+        $this->resetErrorBag(); 
     }
 
     public function store()
