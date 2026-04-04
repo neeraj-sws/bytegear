@@ -55,13 +55,8 @@
                          <div class="col-md-12">
                              <div class="form-group mb-3">
                                  <label for="file" class="form-label">Serial Number<sup class="text-danger">*</sup></label>
-                                 <!--<input type="file" id="file" wire:model="serialNoFile" class="form-control">-->
-                                 <select class="form-select" wire:model="serialNoFile">
-                                     <option value="">Select Serial Number </option>
-                                     @foreach($selectreplacenos as $productSerialNumber)
-                                     <option value="{{ $productSerialNumber->serial_number }}">{{ $productSerialNumber->serial_number }}</option>
-                                     @endforeach
-                                 </select>
+                                 <input type="text" class="form-control" wire:model="replacementSerialNumber" readonly>
+                                 <input type="hidden" wire:model="serialNoFile">
                                  @error('serialNoFile') <span class="error text-danger">{{ $message }}</span> @enderror
                              </div>
                          </div>

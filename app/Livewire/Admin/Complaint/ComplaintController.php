@@ -37,13 +37,14 @@ class ComplaintController extends Component
     protected $paginationTheme = 'bootstrap';
     public $isEdit = false;
     public $isAdd = false;
-    public $editId =0,$all,$pending,$complete,$replacement,$rws,$status =1,$products,$customers,$serviceCodes,$servicecenters,$service_center,$service_center1,$productId,$customer_id,$customer_id1,$productId1,$startDate,$endDate,$startDate1,$endDate1,$complaint_no,$complaint_no1,$service_code,$service_code1,$credit_note;
+    public $editId =0,$all,$pending,$ready_dispatch,$complete,$replacement,$rws,$status =1,$products,$customers,$serviceCodes,$servicecenters,$service_center,$service_center1,$productId,$customer_id,$customer_id1,$productId1,$startDate,$endDate,$startDate1,$endDate1,$complaint_no,$complaint_no1,$service_code,$service_code1,$credit_note;
 
     #[Layout('components.layouts.adminapp')]
      public function mount()
     {
        $this->all = Complaint::count();
-       $this->pending = Complaint::where('status',0)->count();
+       $this->pending = Complaint::where('status',0)->where('ready_to_dispatch', 0)->count();
+       $this->ready_dispatch = Complaint::where('status',0)->where('ready_to_dispatch', 1)->count();
        $this->replacement = Complaint::where('status', 1)->where('dispatch_status', 0)->count();
        $this->credit_note   = Complaint::where('status',3)->where('dispatch_status',1)->count();
        $this->rws = Complaint::where('status', 2)->where('dispatch_status',1)->count();
@@ -115,7 +116,9 @@ class ComplaintController extends Component
        
        
        if($this->status == 2){
-         $query->where('status', 0); 
+         $query->where('status', 0)->where('ready_to_dispatch', 0);
+       }elseif($this->status == 6){
+           $query->where('status', 0)->where('ready_to_dispatch', 1);
        }elseif($this->status == 3){
            $query->where('status', 1)->where('dispatch_status', 0);
         }elseif($this->status == 4){
@@ -268,11 +271,13 @@ XML;
             $query->whereRaw('DATE(created_at) BETWEEN ? AND ?', [$this->startDate1, $this->endDate1]);
         }
         if ($this->status == 2) {
-            $query->where('status', 0);
+            $query->where('status', 0)->where('ready_to_dispatch', 0);
+        } elseif ($this->status == 6) {
+            $query->where('status', 0)->where('ready_to_dispatch', 1);
         } elseif ($this->status == 3) {
-            $query->where('status', 1)->where('dispatch_status', 0);
-        } elseif ($this->status == 4) {
             $query->where('status', 1)->where('dispatch_status', 1);
+        } elseif ($this->status == 4) {
+            $query->where('status', 3)->where('dispatch_status', 1);
         } elseif ($this->status == 5) {
             $query->where('status', 2)->where('dispatch_status', 1);
         }
@@ -295,13 +300,17 @@ XML;
                 Log::info("Processing chunk with " . count($complaints) . " complaints, writeBlockCount={$writeBlockCount}");
                 foreach ($complaints as $complaint) {
                     $customerInfo = ucwords($complaint->Customer->full_name ?? 'N/A') . ($complaint->Customer->phone ? ' ' . $complaint->Customer->phone : '');
-                     if($complaint->status == 1){
+                    if ($complaint->status == 1) {
                         $status = 'Replacement';
-                     }elseif($complaint->status == 2){
+                    } elseif ($complaint->status == 2) {
                         $status = 'Return Without Replace';
-                     }else{
+                    } elseif ($complaint->status == 3) {
+                        $status = 'Credit Note';
+                    } elseif ($complaint->status == 0 && $complaint->ready_to_dispatch == 1) {
+                        $status = 'Ready to Dispatch';
+                    } else {
                         $status = 'Pending';
-                      }
+                    }
                     $vals = [
                         $serial++,
                         $complaint->complain_code ?? 'N/A',

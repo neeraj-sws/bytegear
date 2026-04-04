@@ -1,4 +1,15 @@
 <div>
+    <style>
+        .readyDispatch {
+            background-color: #0fb5ae !important;
+        }
+
+        .readyDispatch .nav-link,
+        .readyDispatch.nav-link {
+            background-color: #0fb5ae !important;
+            color: #fff !important;
+        }
+    </style>
     @if ($isAdd || $isEdit)
         <livewire:admin.complaint.creat-complaint-controller :type="$isEdit ? 1 : 0" :edit-id="$editId" />
     @else
@@ -88,6 +99,15 @@
                             <div class="tab-title">Pending Dispatch
                             </div>
                                 <span class="badge bg-dark">{{ $pending }}</span>
+                        </div>
+                    </a>
+                </li>
+                <li class="nav-item readyDispatch me-2 mb-2 mobilewidth" role="presentation">
+                    <a href="javascript:;" class="text-white nav-link @if($status == 6) active @endif" wire:click="updateStatus(6)">
+                        <div class="d-flex align-items-center justify-content-between gap-2">
+                            <div class="tab-title">Ready to Dispatch
+                            </div>
+                                <span class="badge bg-dark">{{ $ready_dispatch }}</span>
                         </div>
                     </a>
                 </li>

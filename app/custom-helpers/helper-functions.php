@@ -81,7 +81,10 @@ function getComplaintStatus($complaint)
     $result = [];
     
 
-    if ($complaint->status == 0) {
+    if ($complaint->ready_to_dispatch == 1 && $complaint->status == 0) {
+        $result['status_label'] = 'Ready to Dispatch';
+        $result['row_class']   = 'readyDispatch';
+    } elseif ($complaint->status == 0) {
         $result['status_label'] = 'Pending';
         $result['row_class']   = 'holdOrder';
     } elseif ($complaint->status == 2 && $complaint->dispatch_status == 1) {

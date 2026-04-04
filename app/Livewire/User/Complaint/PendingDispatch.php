@@ -17,6 +17,7 @@ use App\Models\UploadImage;
 use App\Models\TransactionDetail;
 use Livewire\WithPagination;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\On;
 use Mpdf\Mpdf;
 use Illuminate\Support\Facades\View;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -38,6 +39,7 @@ class PendingDispatch extends Component
     public $RWR = false;
     public $editId =0;
     public $defectiveproduct,$defectiveSerialNumber,$product,$complaintNumber,$replacementSerialNumber,$without_serial_number,$RwrRemark,$isSerialNumber=false,$unknownSerialQty = 1,$serialNoFile,$user_ids,$product_id,$maxQuantity,$selectreplacenos;
+    public $complaintId;
     
     public $walkinName,$walkinNumber,$receiveType,$courierName,$docketNumber;
     public $tranjectId,$dateOfDispach,$billNoDispach,$currierName,$dispatch_img;
@@ -96,12 +98,17 @@ class PendingDispatch extends Component
         $this->showReplacement = false;
         $this->RWR = false;
         $this->ShowCreditNotes = false;
+        $this->serialNoFile = '';
+        $this->replacementSerialNumber = '';
+        $this->isSerialNumber = false;
+        $this->complaintId = null;
             
         if($value == 'replacement'){
             $defectiveserialnumber = [];
             $this->showReplacement = true;
            
             $this->complaint = $complaint =  Complaint::with('ProductDetails','complaintSerialNumbers')->find($id);
+            $this->complaintId = $complaint?->id;
             $this->defectiveproduct = $complaint->ProductDetails->product_name;
             $this->product_id = $complaint->product_id;
             $this->OTPText = !empty($this->complaint->otp) ? " Resend OTP" : "Send OTP";
@@ -117,24 +124,55 @@ class PendingDispatch extends Component
            
             
            
-            $this->selectreplacenos = JobcardSerialNumber::where('is_unknown_serailnumber',0)->where('is_fresh',1)->where('product_id',$this->product_id)->where('is_admin',0)->where('is_erp',0)->where('is_servicecenter',1)->where('is_fresh',1)->where('is_customer',0)->where('servicecenter_id',$this->user_ids)->get();
-            
+            $freshJobCardProduct = null;
+            $activeReplacementJobcard = Jobcard::where('complaint_id', $complaint->id)
+                ->where('reciever_type', 3)
+                ->where('transfer_type', 1)
+                ->where('is_dispatch', 1)
+                ->orderByDesc('id')
+                ->first();
+
+            if ($activeReplacementJobcard) {
+                $freshJobCardProduct = JobCardProduct::where('jobcard_id', $activeReplacementJobcard->id)->first();
+            } elseif (!empty($complaint->jobcard_id)) {
+                $freshJobCardProduct = JobCardProduct::where('jobcard_id', $complaint->jobcard_id)->first();
+            }
+
+            if ($freshJobCardProduct) {
+                $serialIds = json_decode($freshJobCardProduct->jobcard_serial_numbers, true);
+                $serialIds = is_array($serialIds) ? array_filter($serialIds) : [];
+
+                if (count($serialIds) > 0) {
+                    $this->selectreplacenos = JobcardSerialNumber::whereIn('id', $serialIds)->get();
+                } else {
+                    $this->selectreplacenos = JobcardSerialNumber::where('jobcard_product_id', $freshJobCardProduct->id)->get();
+                }
+            } else {
+                $this->selectreplacenos = collect();
+            }
+
             $this->complaintNumber = $complaint->complain_code;
             if($complaint->ProductDetails->unknown_serial_number == 0){
                 $this->isSerialNumber = true;
+                $this->replacementSerialNumber = $this->selectreplacenos->pluck('serial_number')->implode(', ');
+                $this->serialNoFile = $this->selectreplacenos->first()->serial_number ?? '';
+                $this->maxQuantity = count($this->selectreplacenos);
+            } else {
+                $productstock=ServiceCenterProductStock::where('product_id',$this->product_id)->where('servicecenter_id',$this->user_ids)->first();
+                $this->maxQuantity = $productstock->remaining ?? 0;
             }
-            $productstock=ServiceCenterProductStock::where('product_id',$this->product_id)->where('servicecenter_id',$this->user_ids)->first();
-            $this->maxQuantity = $productstock->remaining ?? 0;
             
 
         }elseif($value == 'RWR'){
             $complaint =  Complaint::with('ProductDetails')->find($id);
+            $this->complaintId = $complaint?->id;
             $this->complaintNumber = $complaint->complain_code;
            
             $this->RWR = true;
             $this->OTPText = !empty($complaint->otp) ? "Resend OTP" : "Send OTP";
         } elseif ($value == 'creditNotes') {
             $complaint = Complaint::with('ProductDetails')->find($id);
+            $this->complaintId = $complaint?->id;
             $this->complaintNumber = $complaint->complain_code;
           
             $this->ShowCreditNotes = true;
@@ -152,172 +190,70 @@ class PendingDispatch extends Component
     
     public function store()
     {    
-        $userId = Auth::guard('web')->user()->id;
-        $complaint = Complaint::where('complain_code', $this->complaintNumber)->first();
-        $uniqueCode = generateSequentialPO('Jobcard','jobcard_unicode','ASC');
-        $otpValidationRequired = $this->receiveType == "walkin" ?  'required|digits:6|numeric' : 'nullable|digits:6|numeric';
+        $complaint = $this->complaintId
+            ? Complaint::find($this->complaintId)
+            : Complaint::where('complain_code', $this->complaintNumber)->first();
+        if (! $complaint) {
+            return $this->dispatch('swal:toast', ['type' => 'error', 'message' => 'Complaint not found!']);
+        }
 
-    
-    
-         $rules = [
-            // 'tranjectId'=>'required',
-            'dateOfDispach'=>'required',
-            'receiveType'=>'required',
+        $otpValidationRequired = $this->receiveType == 'walkin' ? 'required|digits:6|numeric' : 'nullable|digits:6|numeric';
+        $rules = [
+            'dateOfDispach' => 'required|date',
+            'receiveType' => 'required|in:walkin,courier',
             'otp' => $otpValidationRequired,
-            // 'currierName'=>'required',
         ];
-        
-        
-        
+
+        if ($this->isSerialNumber) {
+            $rules['serialNoFile'] = 'required|string';
+        } else {
+            $rules['unknownSerialQty'] = ['required', 'integer', 'in:'.$complaint->serialNo];
+        }
+
         if ($this->receiveType === 'courier') {
-            $rules['courierName']  = 'required|string';
+            $rules['courierName'] = 'required|string';
             $rules['docketNumber'] = 'required|string';
-         }
+        }
 
         if ($this->receiveType === 'walkin') {
             $rules['walkinNumber'] = ['required', 'digits:10', 'numeric'];
-            $rules['walkinName']   = ['required', 'regex:/^[a-zA-Z\s]+$/'];
+            $rules['walkinName'] = ['required', 'regex:/^[a-zA-Z\s]+$/'];
         }
-    
-        
-    
-        if($this->isSerialNumber){
-            
-              $rules['serialNoFile']  = 'required';
 
-            $adminKnownSerialCunt =  JobcardSerialNumber::where('is_unknown_serailnumber',0)->where('is_fresh',1)->where('product_id',$this->product_id)->where('is_servicecenter',1)->where('servicecenter_id',$this->user_ids)->count();
-            
-            
-
-            if($adminKnownSerialCunt < (int) $complaint->serialNo){
-                $this->dispatch('swal:toast', [
-                    'type' => 'error',
-                    'message' => "You do not have sufficient stock for this product!"
-                ]);
-                return;
-            }
-            
-            
-            $serialNumbers =[];
-            $serialNumbers[] =  $this->serialNoFile;
-         
-            $adminKnownSerialCuntStock =  JobcardSerialNumber::where('is_unknown_serailnumber',0)->where('is_fresh',1)->where('product_id',$this->product_id)->where('is_servicecenter',1)->where('servicecenter_id',$this->user_ids)->WhereIn('serial_number',$serialNumbers)->count();
-            
-             
-            
-           
-        }else{ 
-            $adminKnownSerialCunt =  JobcardSerialNumber::where('is_unknown_serailnumber',1)->where('is_fresh',1)->where('product_id',$this->product_id)->where('is_servicecenter',1)->where('servicecenter_id',$this->user_ids)->count();
-         
-            if($adminKnownSerialCunt < (int) $complaint->serialNo){
-                $this->dispatch('swal:toast', [
-                    'type' => 'error',
-                    'message' => "You do not have sufficient stock for this product!"
-                ]);
-                return;
-            }
-           $rules['unknownSerialQty'] = ['required', 'integer', 'in:' . $complaint->serialNo];
-           
-        }
-        
-         $messages = [
+        $messages = [
             'unknownSerialQty.required' => 'The replacement serial number is required.',
-            'unknownSerialQty.integer'  => 'Only whole numbers are allowed.',
-            'unknownSerialQty.in'       => 'You must enter exactly ' . $complaint->serialNo . '.',
-            
+            'unknownSerialQty.integer' => 'Only whole numbers are allowed.',
+            'unknownSerialQty.in' => 'You must enter exactly '.$complaint->serialNo.'.',
             'walkinNumber.required' => 'Phone number is required.',
-            'walkinNumber.digits'   => 'Phone number must be exactly 10 digits.',
-            'walkinNumber.numeric'  => 'Phone number must contain only numbers.',
+            'walkinNumber.digits' => 'Phone number must be exactly 10 digits.',
+            'walkinNumber.numeric' => 'Phone number must contain only numbers.',
             'walkinName.required' => 'Name is required.',
-            'walkinName.regex'    => 'Name must contain only letters and spaces.',
-            
+            'walkinName.regex' => 'Name must contain only letters and spaces.',
             'otp.required' => 'OTP is required.',
-            'otp.digits' => 'OTP  must be exactly 6 digits.',
+            'otp.digits' => 'OTP must be exactly 6 digits.',
             'otp.numeric' => 'OTP must contain only numbers.',
         ];
 
-         $this->validate($rules, $messages);
-         
-         if ((!empty($this->otp)) && ($complaint->otp != $this->otp)) {
-                return $this->addError('otp', 'Incorrect OTP. Please check your OTP.');
-            }
-       
-        $totalDataRows = 0;
-        if($this->isSerialNumber){
-            $totalDataRows = 1; 
-        }else{
-            $totalDataRows = $complaint->serialNo;
+        $this->validate($rules, $messages);
+
+        if ((!empty($this->otp)) && ($complaint->otp != $this->otp)) {
+            return $this->addError('otp', 'Incorrect OTP. Please check your OTP.');
         }
 
-        $productData = Product::where('id',$this->product_id)->first();
+        if ($this->isSerialNumber) {
+            $isLockedSerialValid = JobcardSerialNumber::where('serial_number', $this->serialNoFile)
+                ->where('customer_id', $complaint->searchCustomer)
+                ->where('ready_to_dispatch', 1)
+                ->exists();
 
-        $serialNumbers = $serialNumbers = [];
-        $sids = [];
-         $product_stock_id = JobCardProduct::create([
-                'product_id' => $productData->id, 
-                'quantity' => $totalDataRows,
-                'time'=>time(),
-                'price' => $productData->price,
-                'tax'=> $productData->tex,
-                'commission'=> $productData->commission ?? 0,
-                'is_id' => $this->user_ids,
-                'reciever_type' =>3,
-               
-            ]);
-   
-        if($this->isSerialNumber){
-            
-                
-              $serialNumber[] =  $this->serialNoFile;
-                
-                 $jobCardSerialNumber = $existingRecord = JobcardSerialNumber::where('product_id',$this->product_id)->where('serial_number', $serialNumber)->where('is_fresh',1)->whereNot('jobcard_product_id',$product_stock_id->id)->first();
-                if ($existingRecord) {
-                    $sids[] = $existingRecord->id;
-                    $existingRecord->update([
-                        'jobcard_product_id' => $product_stock_id->id,
-                        'is_customer' =>1,
-                        'customer_id' => $complaint->searchCustomer,
-                    ]);
-                }
-           
-        }else{
-            for($i = 1; $i <=$totalDataRows; $i++){
-                 $jobCardSerialNumber = $adminSerialNumber =  JobcardSerialNumber::where('is_unknown_serailnumber',1)->where('product_id',$this->product_id)->where('is_fresh',1)->where('is_servicecenter',1)->where('servicecenter_id',$this->user_ids)->whereNot('jobcard_product_id',$product_stock_id->id)->first();
-                if ($adminSerialNumber) {
-                    $sids[] = $adminSerialNumber->id;
-                    $adminSerialNumber->update([
-                        'jobcard_product_id' => $product_stock_id->id,
-                        'is_customer' =>1,
-                        'customer_id' => $complaint->searchCustomer,
-                    ]);
-                }
+            if (! $isLockedSerialValid) {
+                return $this->dispatch('swal:toast', [
+                    'type' => 'error',
+                    'message' => 'Selected serial number is not linked to this complaint ready-to-dispatch record.',
+                ]);
             }
         }
-        
-            $product_stock_id->jobcard_serial_numbers = json_encode($sids);
-            
 
-            $productStock =  Jobcard::create([
-                 'date' => date('Y-m-d'),
-                'from' => $userId,
-                'to' =>$complaint->searchCustomer,
-                'reciever_type' => 3,
-                'transfer_type' =>1,
-                'is_accept' => 0,
-                'product_type' =>1,
-                'status' => 0,
-                'remark' =>'Complaint Product Replacement of '.$complaint->complain_code.'',
-                'jobcard_unicode' => $uniqueCode,
-                'is_customer' =>1,
-                'customer_id' => $complaint->searchCustomer,
-                'is_dispatch' => 1,
-                 'complaint_id'=>$complaint->id
-            ]);
-
-            $product_stock_id->jobcard_id = $productStock->id;
-            $product_stock_id->save();
-
-            $complaint?->update(['status' => 1,'dispatch_status'=>0,'jobcard_id' =>$productStock->id]);
             $this->storeDispatch($complaint);
             
             
@@ -332,8 +268,16 @@ class PendingDispatch extends Component
          
          
          $complaint->otp = 0;
+         $complaint->status = 1;
          $complaint->without_otp = empty($this->otp) ? 1: 0;
          $complaint->save();
+
+        $freshJobCardProduct = JobCardProduct::where('jobcard_id', $complaint->jobcard_id)->first();
+        $readyDispatchSerial = '';
+        if ($freshJobCardProduct) {
+            $readyDispatchSerial = JobcardSerialNumber::where('jobcard_product_id', $freshJobCardProduct->id)
+                ->value('serial_number') ?? 'Na';
+        }
 
         $coustomer = Customer::find($complaint->searchCustomer);
         $phone = '91' . $coustomer->phone;
@@ -342,8 +286,8 @@ class PendingDispatch extends Component
        $templateArgs = [
             ucfirst($coustomer->full_name),
             $complaint->complain_code,
-            $productData?->product_name ?? "Na",
-            $jobCardSerialNumber->serial_number ?? "Na",
+            $freshJobCardProduct?->product?->product_name ?? "Na",
+            $readyDispatchSerial,
             $complaint->complain_code
         ];
 
@@ -355,6 +299,7 @@ class PendingDispatch extends Component
     }
     
     public function storeDispatch($complaint){
+        $iconId = $this->icon?->id ?? 0;
       
        if($this->receiveType == 'courier'){
             $ctranjectId = $this->tranjectId;
@@ -377,7 +322,7 @@ class PendingDispatch extends Component
         $complaint->dateOfDispach = $this->dateOfDispach;
         $complaint->billNoDispach = $this->billNoDispach;
         $complaint->currierName = $this->currierName;
-        $complaint->dispatch_img =$this->icon->id ?? 0;
+        $complaint->dispatch_img = $iconId;
         $complaint->dispatch_status =1;
         $complaint->RwrNumber = $walkin_number;
         $complaint->delivery_receiveType = $this->receiveType;
@@ -390,6 +335,10 @@ class PendingDispatch extends Component
           
             
             $freshJobCard =  Jobcard::find($complaint->jobcard_id);
+            if (! $freshJobCard) {
+                return $this->dispatch('swal:toast', ['type' => 'error', 'message' => 'Ready to dispatch jobcard not found.']);
+            }
+
             $sn = TransactionDetail::create([
                 'tranjectId' =>$ctranjectId,
                 'walkintranjectId' =>$wtranjectId,
@@ -400,18 +349,23 @@ class PendingDispatch extends Component
                 'dispachnumber' => $walkin_number,
                 'walkinname' => $walkin_name,
                 'receiveType' => $this->receiveType,
-                'file_id' =>$this->icon->id ?? 0,
+                'file_id' => $iconId,
                 'jobcard_id' => $freshJobCard->id,
                 'status' => 1,
             ]);
             $freshJobCardProduct = JobCardProduct::where('jobcard_id',$freshJobCard->id)->first();
+            if (! $freshJobCardProduct) {
+                return $this->dispatch('swal:toast', ['type' => 'error', 'message' => 'Jobcard product not found for dispatch.']);
+            }
             $freshJobCardProduct->is_dispatch = 1;
             $freshJobCardProduct->save();
             $freshJobcardSerialNumber = JobcardSerialNumber::where('jobcard_product_id',$freshJobCardProduct->id)->get();
             foreach($freshJobcardSerialNumber as $serial){
+                /** @var JobcardSerialNumber $serial */
                 $serial->is_customer = 1;
                 $serial->is_servicecenter =0;
                 $serial->servicecenter_id =0;
+                $serial->ready_to_dispatch =0;
                 $serial->save();
             }
             $freshJobCard->update([
@@ -422,8 +376,17 @@ class PendingDispatch extends Component
             invoiceServiceCenterToCustomer($freshJobCard->id);
 
             $damageJobCard = Jobcard::where('complaint_id',$complaint->id)->first();
+            if (! $damageJobCard) {
+                return $this->dispatch('swal:toast', ['type' => 'error', 'message' => 'Damage jobcard not found.']);
+            }
             $damageJobCardProduct = JobCardProduct::where('jobcard_id',$damageJobCard->id)->first();
+            if (! $damageJobCardProduct) {
+                return $this->dispatch('swal:toast', ['type' => 'error', 'message' => 'Damage jobcard product not found.']);
+            }
             $productData = Product::where('id',$damageJobCardProduct->product_id)->first();
+            if (! $productData) {
+                return $this->dispatch('swal:toast', ['type' => 'error', 'message' => 'Product not found for damage entry.']);
+            }
             $uniqueCode = generateSequentialPO('Jobcard','jobcard_unicode','ASC');
             $jobcard = Jobcard::create([
                  'date' => date('Y-m-d'),
@@ -453,13 +416,13 @@ class PendingDispatch extends Component
                 'is_id' => $userId,
                 'reciever_type' =>6,
                 'jobcard_id' =>$jobcard->id,
-                'is_id' =>$userId,
                 'is_dispatch' =>1,
             ]);
         
         $existingRecord = JobcardSerialNumber::where('jobcard_product_id', $damageJobCardProduct->id)->get();
         $sids = [];
         foreach($existingRecord as $serial){
+            /** @var JobcardSerialNumber $serial */
             $sids[] = $serial->id;
             $serial->update([
                 'jobcard_product_id' => $JobCardProduct->id,
@@ -515,7 +478,9 @@ class PendingDispatch extends Component
 
     $this->validate($rules, $messages);
     
-        $complaint = Complaint::where('complain_code', $this->complaintNumber)->first();
+        $complaint = $this->complaintId
+            ? Complaint::find($this->complaintId)
+            : Complaint::where('complain_code', $this->complaintNumber)->first();
         if($complaint){
             if ((!empty($this->otp)) && ($complaint->otp != $this->otp)) {
                 return $this->addError('otp', 'Incorrect OTP. Please check your OTP.');
@@ -549,6 +514,7 @@ class PendingDispatch extends Component
                  $freshJobCardProduct = JobCardProduct::where('jobcard_id',$freshJobCard->id)->first();
             $freshJobcardSerialNumber = JobcardSerialNumber::where('jobcard_product_id',$freshJobCardProduct->id)->get();
             foreach($freshJobcardSerialNumber as $serial){
+                /** @var JobcardSerialNumber $serial */
                 $serial->is_customer = 1;
                 $serial->is_servicecenter =0;
                 $serial->servicecenter_id =0;
@@ -798,7 +764,9 @@ class PendingDispatch extends Component
             return $this->addError('creditNoteFile', "The Credit Notes file field is required.");
         }
 
-        $complaint = Complaint::where('complain_code', $this->complaintNumber)->first();
+         $complaint = $this->complaintId
+            ? Complaint::find($this->complaintId)
+            : Complaint::where('complain_code', $this->complaintNumber)->first();
         if ($complaint) {
 
             if ($this->receiveType == 'courier') {

@@ -41,7 +41,7 @@ class ComplaintController extends Component
     public $showReplacement = false;
     public $RWR = false;
     public $editId =0;
-    public $defectiveproduct,$defectiveSerialNumber,$product,$complaintNumber,$replacementSerialNumber,$without_serial_number,$RwrRemark,$isSerialNumber=false,$unknownSerialQty,$serialNoFile,$user_ids,$product_id,$maxQuantity,$all,$pending,$complete,$replacement,$rws,$status =1,$products,$customers,$customer_id,$productId,$customer_id1,$productId1,$startDate,$endDate,$startDate1,$endDate1,$complaint_no,$complaint_no1,$serviceCodes,$service_code,$service_code1,$credit_note;
+    public $defectiveproduct,$defectiveSerialNumber,$product,$complaintNumber,$replacementSerialNumber,$without_serial_number,$RwrRemark,$isSerialNumber=false,$unknownSerialQty,$serialNoFile,$user_ids,$product_id,$maxQuantity,$all,$pending,$complete,$replacement,$rws,$status =1,$products,$customers,$customer_id,$productId,$customer_id1,$productId1,$startDate,$endDate,$startDate1,$endDate1,$complaint_no,$complaint_no1,$serviceCodes,$service_code,$service_code1,$credit_note,$ready_dispatch;
       
 
     public function mount($type,$editId = null)
@@ -49,7 +49,8 @@ class ComplaintController extends Component
         $id = Auth::guard('web')->user()->id;
        $this->user_ids=Auth::guard('web')->user()->id;
        $this->all = Complaint::where('service_center_id',$id)->count();
-       $this->pending = Complaint::where('service_center_id',$id)->where('status',0)->count();
+       $this->pending = Complaint::where('service_center_id',$id)->where('status',0)->where('ready_to_dispatch', 0)->count();
+       $this->ready_dispatch = Complaint::where('service_center_id',$id)->where('status',0)->where('ready_to_dispatch', 1)->count();
        $this->replacement = Complaint::where('service_center_id',$id)->where('status', 1)->where('dispatch_status', 1)->count();
        $this->credit_note   = Complaint::where('service_center_id',$id)->where('status',3)->where('dispatch_status',1)->count();
        $this->rws = Complaint::where('service_center_id',$id)->where('status', 2)->where('dispatch_status',1)->count();
@@ -120,7 +121,9 @@ class ComplaintController extends Component
        }
        
        if($this->status == 2){
-         $query->where('status', 0); 
+         $query->where('status', 0)->where('ready_to_dispatch', 0);
+       }elseif($this->status == 6){
+           $query->where('status', 0)->where('ready_to_dispatch', 1);
        }elseif($this->status == 3){
            $query->where('status', 1)->where('dispatch_status', 1);
        }elseif($this->status == 4){
@@ -801,11 +804,13 @@ XML;
             $query->whereRaw('DATE(created_at) BETWEEN ? AND ?', [$this->startDate1, $this->endDate1]);
         }
         if ($this->status == 2) {
-            $query->where('status', 0);
+            $query->where('status', 0)->where('ready_to_dispatch', 0);
+        } elseif ($this->status == 6) {
+            $query->where('status', 0)->where('ready_to_dispatch', 1);
         } elseif ($this->status == 3) {
-            $query->where('status', 1)->where('dispatch_status', 0);
-        } elseif ($this->status == 4) {
             $query->where('status', 1)->where('dispatch_status', 1);
+        } elseif ($this->status == 4) {
+            $query->where('status', 3)->where('dispatch_status', 1);
         } elseif ($this->status == 5) {
             $query->where('status', 2)->where('dispatch_status', 1);
         }
@@ -829,13 +834,17 @@ XML;
                 Log::info("Processing chunk with " . count($complaints) . " complaints, writeBlockCount={$writeBlockCount}");
                 foreach ($complaints as $complaint) {
                     $customerInfo = ucwords($complaint->Customer->full_name ?? 'N/A') . ($complaint->Customer->phone ? ' ' . $complaint->Customer->phone : '');
-                     if($complaint->status == 1){
+                    if ($complaint->status == 1) {
                         $status = 'Replacement';
-                     }elseif($complaint->status == 2){
+                    } elseif ($complaint->status == 2) {
                         $status = 'Return Without Replace';
-                     }else{
+                    } elseif ($complaint->status == 3) {
+                        $status = 'Credit Note';
+                    } elseif ($complaint->status == 0 && $complaint->ready_to_dispatch == 1) {
+                        $status = 'Ready to Dispatch';
+                    } else {
                         $status = 'Pending';
-                      }
+                    }
                     $vals = [
                         $serial++,
                         $complaint->complain_code ?? 'N/A',
