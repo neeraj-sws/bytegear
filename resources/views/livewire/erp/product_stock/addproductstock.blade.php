@@ -122,7 +122,7 @@
                             <div class="form-group mb-3">
                                 <label for="file" class="form-label">Serial Numbers</label>
                                 <div id="tags-input" aria-label="tags input container"></div>
-                                  <input type="hidden" id="tag-hidden" wire:model="tags" name="tags" value="">
+                                  <input type="hidden" id="tag-hidden" wire:model="tags" name="tags" value="{{ $tags }}">
                                 @error('tags') <span class="error text-danger">{{ $message }}</span> @enderror
                                
                             </div>

@@ -44,8 +44,6 @@ Route::get('complaint/detail/pdf/{code}', [PublicComplaintDetail::class, 'downlo
 Route::get('cron-jobcard/ready-to-dispatch-due-date', [JobCardCronController::class, 'jobCardReadyToDispatchRelease']);
 
  
- Route::get('cron-jobcard/ready-to-dispatch-due-date', [JobCardCronController::class, 'jobCardReadyToDispatchRelease']);
-
 Route::middleware('guest:web')->group(function () {
     Route::get('registration-form/{id}', ServiceCenterController::class)->name('ragistrationform');
     Route::get('cron_jobcard/accept', [JobCardCronController::class, 'jobCardServiceCenterAccept']);

@@ -3,8 +3,6 @@
 namespace App\Http\Controllers\Cron\JobCard;
 
 use App\Http\Controllers\Controller;
-use App\Models\Complaint;
-use App\Models\Replace;
 use App\Models\Order;
 use App\Models\Jobcard;
 use App\Models\JobCardPdf;
@@ -15,8 +13,6 @@ use App\Models\NotificationLog;
 use App\Models\TransactionDetail;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
-use Carbon\Carbon;
-use Illuminate\Support\Facades\Auth;
 
 class JobCardCronController extends Controller
 {
@@ -340,7 +336,7 @@ class JobCardCronController extends Controller
         $data['image'] = $image;
         $data['message'] = 'Your Job Card for the return product has been created successfully. Job Card # '. $job_data->jobcard_unicode .'.';
         $userEmail="admin1234@yopmail.com";
-        $userSubject = 'Job Card Successfully Created for Your Return Product â€“ Job Card # '. $job_data->jobcard_unicode;
+        $userSubject = 'Job Card Successfully Created for Your Return Product – Job Card # '. $job_data->jobcard_unicode;
 
         $erpview='email_template.job.admin_jobcard';
 
@@ -376,7 +372,7 @@ class JobCardCronController extends Controller
         $data['message'] = 'Your Job Card for the return product has been created successfully. Job Card # '. $job_data->jobcard_unicode .'.';
         $data['image'] = $image;
         $userEmail='erp@yopmail.com';
-        $userSubject = 'Job Card Successfully Created for Your Return Product â€“ Job Card # '. $job_data->jobcard_unicode;
+        $userSubject = 'Job Card Successfully Created for Your Return Product – Job Card # '. $job_data->jobcard_unicode;
         $erpview='email_template.job.admin_jobcard';
         JobcardMail($data, $userEmail, $userSubject,$erpview);
 
@@ -486,7 +482,7 @@ class JobCardCronController extends Controller
         $data['image'] = $image;
         $data['message'] = 'We are pleased to inform you that a Job Card for your return product has been successfully created. Job Card # '. $job_data->jobcard_unicode .'.';
         $userEmail=$serviceCenter->email;
-        $userSubject = 'Job Card Successfully Created for Your Return Product â€“ Job Card # '. $job_data->jobcard_unicode;
+        $userSubject = 'Job Card Successfully Created for Your Return Product – Job Card # '. $job_data->jobcard_unicode;
         $erpview='email_template.job.service_center_jobcard';
         JobcardMail($data, $userEmail, $userSubject,$erpview);
 
@@ -523,7 +519,7 @@ class JobCardCronController extends Controller
         $data['image'] = $image;
         $data['message'] = 'We are pleased to inform you that a Job Card for your return product has been successfully created. Job Card # '. $job_data->jobcard_unicode .'.';
         $userEmail="admin1234@yopmail.com";
-        $userSubject = 'Job Card Successfully Created for Your Return Product â€“ Job Card # '. $job_data->jobcard_unicode;
+        $userSubject = 'Job Card Successfully Created for Your Return Product – Job Card # '. $job_data->jobcard_unicode;
         $erpview='email_template.job.service_center_jobcard';
         JobcardMail($data, $userEmail, $userSubject,$erpview);
         $datas = JobCard::where('id', $job_data->id)->first();

@@ -74,6 +74,12 @@
                          {{ $admin->address }}<br>
                        
                     </p>
+                      <p>
+                         <br>
+                        <strong>Mobile No.</strong>-
+                       {{ $admin->phone }}<br>
+                      
+                    </p>
                 </td>
                 <td style="width:50%;padding-left:15px;text-align:right;">
                     <h3>To:</h3>

@@ -80,8 +80,8 @@ class JobcardController extends Component
         
         if($this->search){
             $query->where('jobcard_unicode', 'like', '%' . $this->search . '%');
-            $active->where('jobcard_unicode', 'like', '%' . $this->search . '%');
-            $inactive->where('jobcard_unicode', 'like', '%' . $this->search . '%');
+          //  $active->where('jobcard_unicode', 'like', '%' . $this->search . '%');
+         //   $inactive->where('jobcard_unicode', 'like', '%' . $this->search . '%');
         }
         if($this->productType){
             

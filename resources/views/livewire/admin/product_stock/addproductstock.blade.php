@@ -106,14 +106,6 @@
                                                wire:model.change="type">
                                         <label class="form-check-label" for="typeExcel">Excel</label>
                                     </div>
-                                    <div class="form-check form-check-inline">
-                                        <input class="form-check-input" type="radio" 
-                                            id="typeDropdown" 
-                                            value="dropdown" 
-                                            wire:model.change="type">
-                                        <label class="form-check-label" for="typeDropdown">Dropdown</label>
-                                    </div>
-                                    
                                 </div>
                             </div>
 
@@ -128,27 +120,14 @@
                                     </div>
                                 </div>
                             </div>
-                            @elseif($this->type == 'dropdown')
-                            <div class="col-md-6">
-                                <div class="form-group mb-3">
-                                    <label for="serailnumber" class="form-label">Serial Numbers</label>
-                                    <select class="form-select select2" id="serailnumber" wire:model.live="serailNumber" multiple>
-                                        @foreach ($productSerialNumber as $sn)
-                                            <option value="{{ $sn->id }}">{{ $sn->serial_number }}</option>
-                                        @endforeach
-                                    </select>
-                                    @error('serailNumber') <span class="error text-danger">{{ $message }}</span> @enderror
-                                    @if(empty($productSerialNumber) || count($productSerialNumber) == 0)
-                                        <small class="text-muted">No stock serial numbers found.</small>
-                                    @endif
-                                </div>
-                            </div>
                              @else
                             <div class="col-md-6">
                                 <div class="form-group mb-3" wire:ignore.self>
-                                    <label for="file" class="form-label">Serial Numbers</label>
+                                    <label for="file" class="form-label">Serial Numbers
+                                        
+                                    </label>
                                     <div id="tags-input" aria-label="tags input container"></div>
-                                      <input type="hidden" id="tag-hidden" wire:model="tags" name="tags" value="">
+                                      <input type="hidden" id="tag-hidden" wire:model="tags" name="tags" value="{{ $tags }}">
                                     @error('tags') <span class="error text-danger">{{ $message }}</span> @enderror
                                    
                                 </div>
@@ -380,27 +359,19 @@
         document.addEventListener('livewire:init', () => {
             // Initialize Select2
             $('#serailnumber').select2({ placeholder: "Select Serail Number"
-            }).on('change', function() {
-                var selected = $(this).val() || [];
-                @this.set('serailNumber', selected);
-                @this.set('quantity', selected.length);
+            }).on('change', function() { 
+                @this.set('serailNumber', $(this).val());
             });
             $('#product_id').select2({ placeholder: "Select Product"
             }).on('change', function() { @this.set('product_id', $(this).val());
             });
             Livewire.hook('morphed', (message, component) => {
-                if (!$('#serailnumber').hasClass('select2-hidden-accessible')) {
-                    $('#serailnumber').select2({ placeholder: "Select Serail Number" })
-                    .on('change', function() {
-                        var selected = $(this).val() || [];
-                        @this.set('serailNumber', selected);
-                        @this.set('quantity', selected.length);
-                    });
-                }
-                if (!$('#product_id').hasClass('select2-hidden-accessible')) {
-                    $('#product_id').select2({ placeholder: "Select Product" })
-                    .on('change', function() { @this.set('product_id', $(this).val()); });
-                }
+                $('#serailnumber').select2({
+                    placeholder: "Select Serail Number"
+                });
+                $('#product_id').select2({
+                    placeholder: "Select Product"
+                });
             });
         });
 
@@ -420,16 +391,26 @@
   if (!container || !hidden) return;
 
   // init tags from existing hidden value (if any)
-  let tags = [];
-  if (hidden.value && hidden.value.trim() !== '') {
-    tags = hidden.value.split(',').map(t => t.trim().toUpperCase()).filter(Boolean); // ✅ uppercase on load
-  }
+  let tagsString = {!! json_encode($tags ?? []) !!};
+let tags = [];
+if (Array.isArray(tagsString)) {
+    tags = tagsString.map(t => t.trim().toUpperCase());
+} else if (typeof tagsString === 'string' && tagsString.trim() !== '') {
+    tags = tagsString.split(',').map(t => t.trim().toUpperCase());
+}
 
+if (hidden.value && hidden.value.trim() !== '' && tags.length === 0) {
+    tags = hidden.value.split(',').map(t => t.trim().toUpperCase());
+}
   // helper: update hidden and notify Livewire
   function syncHidden() {
+    const hidden = document.getElementById('tag-hidden');
+    if (hidden) {
+
     hidden.value = tags.join(',');
     hidden.dispatchEvent(new Event('input', { bubbles: true }));
     hidden.dispatchEvent(new Event('change', { bubbles: true }));
+    }
   }
 
   function render() {
@@ -532,8 +513,18 @@
 document.addEventListener('DOMContentLoaded', initTagsComponent);
 
 if (window.Livewire) {
+    console.log('terret');
   Livewire.hook('morphed', () => {
-    initTagsComponent();
+    const hidden = document.getElementById('tag-hidden');
+    if (hidden) {
+      // Reinitialize tags from the hidden input value
+      const tags = hidden.value
+        ? hidden.value.split(',').map((t) => t.trim().toUpperCase()).filter(Boolean)
+        : [];
+      initTagsComponent(tags); // Pass the existing tags to the component
+    } else {
+      initTagsComponent(); // Initialize normally if no hidden input
+    }
   });
 }
 

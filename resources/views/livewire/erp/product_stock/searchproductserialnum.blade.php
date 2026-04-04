@@ -51,14 +51,16 @@
                                                                 </h6>
                                                             </div>
                                                             <div class="card-body">
-                                                                 @php
-                                                                    $receiverDetails = getReceiverDetails(
-                                                                        $productstock->jobcard,
-                                                                    );
-                                                                    $Admin = $receiverDetails['Admin'];
-                                                                    $serviceCenter = $receiverDetails['serviceCenter'];
-                                                                 
+                                                                @php
+                                                                    $receiverDetails = getReceiverDetails($productstock->jobcard);
                                                                 @endphp
+                                                                
+                                                                @if($receiverDetails)
+                                                                    @php 
+                                                                        $Admin = $receiverDetails['Admin'] ?? null;
+                                                                        $serviceCenter = $receiverDetails['serviceCenter'] ?? null;
+                                                                    @endphp
+                                                              
                                                                <p class="card-text">
                                                                     @if($productstock->jobcard->product_type == 2)
                                                                         {{-- Case: Defective Product => ServiceCenter always first --}}
@@ -85,6 +87,7 @@
                                                                         @endif
                                                                     @endif
                                                                 </p>
+                                                               
                                                                 <div class="d-flex justify-content-between align-items-center">
                                                                         @if ($productstock->jobcard->transfer_type == 1)
                                                                            <span class="badge bg-success fw-normal py-1 px-2"> Send </span>
@@ -99,6 +102,7 @@
                                                                         @endif
                                                                     </span>
                                                                 </div>
+                                                                 @endif
                                                             </div>
                                                         </div>
                                                     </div>

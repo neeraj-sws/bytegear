@@ -17,13 +17,13 @@ use App\Models\UploadImage;
 use App\Models\TransactionDetail;
 use Livewire\WithPagination;
 use Illuminate\Support\Facades\Auth;
-use Livewire\Attributes\On;
 use Mpdf\Mpdf;
 use Illuminate\Support\Facades\View;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use Livewire\WithFileUploads;
 use App\Models\Customer;
 use Illuminate\Support\Facades\Http;
+use Livewire\Attributes\On;
 
 
 class PendingDispatch extends Component
@@ -39,7 +39,6 @@ class PendingDispatch extends Component
     public $RWR = false;
     public $editId =0;
     public $defectiveproduct,$defectiveSerialNumber,$product,$complaintNumber,$replacementSerialNumber,$without_serial_number,$RwrRemark,$isSerialNumber=false,$unknownSerialQty = 1,$serialNoFile,$user_ids,$product_id,$maxQuantity,$selectreplacenos;
-    public $complaintId;
     
     public $walkinName,$walkinNumber,$receiveType,$courierName,$docketNumber;
     public $tranjectId,$dateOfDispach,$billNoDispach,$currierName,$dispatch_img;
@@ -47,7 +46,7 @@ class PendingDispatch extends Component
     public $iconName, $icon_id,$icon,$iconImage=[],$complaint;
     public $otp = "", $OTPText = "Send OTP", $ShowCreditNotes;
     public $creditNoteFile, $creditNoteFileUrl,$coustomerNumber;
-     
+    public $complaintId;
     protected $listeners = ['openRDispatch' => 'showModel'];
 
     public function mount($editId = null)
@@ -122,8 +121,6 @@ class PendingDispatch extends Component
                 $this->defectiveSerialNumber = $complaint->serialNo; // complain product  qty
             }
            
-            
-           
             $freshJobCardProduct = null;
             $activeReplacementJobcard = Jobcard::where('complaint_id', $complaint->id)
                 ->where('reciever_type', 3)
@@ -150,17 +147,22 @@ class PendingDispatch extends Component
             } else {
                 $this->selectreplacenos = collect();
             }
-
+ 
+            
             $this->complaintNumber = $complaint->complain_code;
             if($complaint->ProductDetails->unknown_serial_number == 0){
                 $this->isSerialNumber = true;
                 $this->replacementSerialNumber = $this->selectreplacenos->pluck('serial_number')->implode(', ');
                 $this->serialNoFile = $this->selectreplacenos->first()->serial_number ?? '';
                 $this->maxQuantity = count($this->selectreplacenos);
-            } else {
+            }
+            else {
                 $productstock=ServiceCenterProductStock::where('product_id',$this->product_id)->where('servicecenter_id',$this->user_ids)->first();
                 $this->maxQuantity = $productstock->remaining ?? 0;
             }
+ 
+            $productstock=ServiceCenterProductStock::where('product_id',$this->product_id)->where('servicecenter_id',$this->user_ids)->first();
+            $this->maxQuantity = $productstock->remaining ?? 0;
             
 
         }elseif($value == 'RWR'){
@@ -174,7 +176,6 @@ class PendingDispatch extends Component
             $complaint = Complaint::with('ProductDetails')->find($id);
             $this->complaintId = $complaint?->id;
             $this->complaintNumber = $complaint->complain_code;
-          
             $this->ShowCreditNotes = true;
             $this->OTPText = !empty($complaint->otp) ? "Resend OTP" : "Send OTP";
         }
@@ -331,14 +332,10 @@ class PendingDispatch extends Component
         $complaint->RwrdocketNumber = $docketNumber;
         $complaint->save();
             
-            
-          
-            
             $freshJobCard =  Jobcard::find($complaint->jobcard_id);
             if (! $freshJobCard) {
                 return $this->dispatch('swal:toast', ['type' => 'error', 'message' => 'Ready to dispatch jobcard not found.']);
             }
-
             $sn = TransactionDetail::create([
                 'tranjectId' =>$ctranjectId,
                 'walkintranjectId' =>$wtranjectId,
@@ -354,20 +351,22 @@ class PendingDispatch extends Component
                 'status' => 1,
             ]);
             $freshJobCardProduct = JobCardProduct::where('jobcard_id',$freshJobCard->id)->first();
+            $freshJobCardProduct->is_dispatch = 1;
+            $freshJobCardProduct->save();
             if (! $freshJobCardProduct) {
                 return $this->dispatch('swal:toast', ['type' => 'error', 'message' => 'Jobcard product not found for dispatch.']);
             }
-            $freshJobCardProduct->is_dispatch = 1;
-            $freshJobCardProduct->save();
+ 
             $freshJobcardSerialNumber = JobcardSerialNumber::where('jobcard_product_id',$freshJobCardProduct->id)->get();
             foreach($freshJobcardSerialNumber as $serial){
-                /** @var JobcardSerialNumber $serial */
+                // /** @var JobcardSerialNumber $serial */
                 $serial->is_customer = 1;
                 $serial->is_servicecenter =0;
                 $serial->servicecenter_id =0;
                 $serial->ready_to_dispatch =0;
                 $serial->save();
             }
+ 
             $freshJobCard->update([
                 'dispatch_id' => $sn->id,
                 'is_dispatch' =>2,
@@ -422,7 +421,7 @@ class PendingDispatch extends Component
         $existingRecord = JobcardSerialNumber::where('jobcard_product_id', $damageJobCardProduct->id)->get();
         $sids = [];
         foreach($existingRecord as $serial){
-            /** @var JobcardSerialNumber $serial */
+            //  /** @var JobcardSerialNumber $serial */
             $sids[] = $serial->id;
             $serial->update([
                 'jobcard_product_id' => $JobCardProduct->id,
@@ -442,8 +441,6 @@ class PendingDispatch extends Component
    
     }
     
-    
-
     public function storeRWR(){
        $otpValidationRequired = $this->receiveType == "walkin" ?  'required|digits:6|numeric' : 'nullable|digits:6|numeric';
        $rules = [
@@ -479,8 +476,8 @@ class PendingDispatch extends Component
     $this->validate($rules, $messages);
     
         $complaint = $this->complaintId
-            ? Complaint::find($this->complaintId)
-            : Complaint::where('complain_code', $this->complaintNumber)->first();
+        ? Complaint::find($this->complaintId)
+        : Complaint::where('complain_code', $this->complaintNumber)->first();
         if($complaint){
             if ((!empty($this->otp)) && ($complaint->otp != $this->otp)) {
                 return $this->addError('otp', 'Incorrect OTP. Please check your OTP.');
@@ -514,7 +511,7 @@ class PendingDispatch extends Component
                  $freshJobCardProduct = JobCardProduct::where('jobcard_id',$freshJobCard->id)->first();
             $freshJobcardSerialNumber = JobcardSerialNumber::where('jobcard_product_id',$freshJobCardProduct->id)->get();
             foreach($freshJobcardSerialNumber as $serial){
-                /** @var JobcardSerialNumber $serial */
+                // /** @var JobcardSerialNumber $serial */
                 $serial->is_customer = 1;
                 $serial->is_servicecenter =0;
                 $serial->servicecenter_id =0;
@@ -764,9 +761,9 @@ class PendingDispatch extends Component
             return $this->addError('creditNoteFile', "The Credit Notes file field is required.");
         }
 
-         $complaint = $this->complaintId
-            ? Complaint::find($this->complaintId)
-            : Complaint::where('complain_code', $this->complaintNumber)->first();
+        $complaint = $this->complaintId
+        ? Complaint::find($this->complaintId)
+        : Complaint::where('complain_code', $this->complaintNumber)->first();
         if ($complaint) {
 
             if ($this->receiveType == 'courier') {
@@ -782,14 +779,13 @@ class PendingDispatch extends Component
             }
 
             $complaint->status = 3;
-            $complaint->dispatch_status = 1;
+            $complaint->dispatch_status = 0;
             $complaint->RwrRemark = $this->RwrRemark;
             $complaint->RwrNumber = $walkin_number;
             $complaint->RwrwalkinName = $walkin_name;
             $complaint->RwrcourierName = $currierName;
             $complaint->RwrdocketNumber = $docketNumber;
             $complaint->delivery_receiveType = $this->receiveType;
-            $complaint->credit_note_file = $this->creditNoteFileUrl->id;
             $complaint->save();
 
 
@@ -799,8 +795,6 @@ class PendingDispatch extends Component
             $this->walkinNumber = '';
             $this->courierName = '';
             $this->docketNumber = '';
-            $this->creditNoteFile = null;
-            $this->creditNoteFileUrl = null;
             $this->showModal = false;
             $complaint->otp = 0;
             $complaint->save();
