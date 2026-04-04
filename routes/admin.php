@@ -1,6 +1,6 @@
 <?php
 use App\Http\Controllers\Admin\{AuthController,UserController};
-use App\Livewire\Admin\{ClaimController, Customers, ClaimUserController, CurrierController, EdmCategoryController, EdmController, OrdersController, PrimaryOrderController, ProductCategoryController, ProductController, ReceiptController, ResetPasswordController, SalesPersonController, SettingController};
+use App\Livewire\Admin\{BlockSerialNumber, ClaimController, Customers, ClaimUserController, CurrierController, EdmCategoryController, EdmController, OrdersController, PrimaryOrderController, ProductCategoryController, ProductController, ReceiptController, ResetPasswordController, SalesPersonController, SettingController};
 use App\Livewire\Admin\Distributor\{AddDistributorController, DistributorController};
 use App\Livewire\Admin\ProductStock\AddJobcardController;
 use App\Livewire\Admin\ProductStock\AddSupplierJobcardController;
@@ -89,6 +89,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         
         Route::get('suppliers',Suppliers::class)->name('suppliers');
         Route::get('customers',Customers::class)->name('customer');
+
+         Route::get('block-serial-number', BlockSerialNumber::class)->name('block-serial-number');
     });
 });
 

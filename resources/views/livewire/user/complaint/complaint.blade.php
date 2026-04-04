@@ -276,6 +276,9 @@
                                     <td>{{ $complaints->firstItem() + $index }}</td>
                                     <td>
                                         {{ $complaint->complain_code }}
+                                        @if((int) ($complaint->has_blocked_serial ?? 0) === 1)
+                                            <span class="badge bg-danger ms-1" style="font-size: 10px;">Blocked</span>
+                                        @endif
                                     </td>
                                      <td>{{ $complaint->ProductDetails->product_name .' - '. $complaint->ProductDetails->model_num }}</td>
                                     <td><i class="fadeIn animated bx bx-user"></i> {{ ucwords($complaint->Customer->full_name) }} {!! $complaint->Customer->phone ? '<br><i class="lni lni-phone"></i> ' . $complaint->Customer->phone : '' !!}</td>
