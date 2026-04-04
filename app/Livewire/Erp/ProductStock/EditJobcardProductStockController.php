@@ -13,14 +13,20 @@ use App\Models\NotificationLog;
 use App\Models\TransactionDetail;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
+use App\Models\UploadImage;
+use Livewire\WithFileUploads;
 
 class EditJobcardProductStockController extends Component
 {
-    public $stoa_date,$vertical_mobile,$remark,$date, $serviceCenter,$product_id,$materialCode,$stockWithSerailNumber,$stockWithOutSerailNumber,$unknownSerialQty,$productStock_id,$plant="Indore Hub",$productStockChallan_id,$time;
-    public $selectedProducts = [], $selectedSerialNumbers = [], $allocatedQty = [] ,$productStockChallans=[],$services = [],$serailNumber =[],$productSerialNumber=[],$products = [],$productstock;
-    public $showModal=false,$isEdit=false,$viewData= false;
+    use WithFileUploads;
 
-    public $jobcardProduct_id,$reason,$transaction;
+    public $stoa_date, $vertical_mobile, $remark, $date, $serviceCenter, $product_id, $materialCode, $stockWithSerailNumber, $stockWithOutSerailNumber, $unknownSerialQty, $productStock_id, $plant = 'Indore Hub', $productStockChallan_id, $time;
+    public $selectedProducts = [], $selectedSerialNumbers = [], $allocatedQty = [], $productStockChallans = [], $services = [], $serailNumber = [], $productSerialNumber = [], $products = [], $productstock;
+    public $showModal = false, $showUploadModal = false, $isEdit = false, $viewData = false;
+
+    public $jobcardProduct_id, $reason, $transaction;
+    public $pre_acceptance_file_id, $uploadedImageId, $uniqueId;
+    public $icon, $iconName, $icon_id;
     protected $listeners = ['productstockdelete'];
 
     protected $rules = [
@@ -51,9 +57,7 @@ class EditJobcardProductStockController extends Component
             $request->save();
         }
 
-        $this->productstock = JobCard::with('jobcardProduct.product')
-        ->where('id', $this->productStock_id)
-        ->first();
+         $this->productstock = Jobcard::with('jobcardProduct.product', 'preAcceptanceFile')->where('id', $this->productStock_id)->first();
          $this->transaction = TransactionDetail::where('jobcard_id', $this->productStock_id)->first();
 
         return view('livewire.erp.product_stock.editproductstock');
@@ -67,28 +71,99 @@ class EditJobcardProductStockController extends Component
         $this->showModal = true; 
     }
 
-   public function acceptRequest($id)
+    public function openUploadModal($id)
+    {
+        $jobcard = Jobcard::find($id);
+
+        if (! $jobcard) {
+            return;
+        }
+
+        $this->productStock_id = $jobcard->id;
+        $this->pre_acceptance_file_id = $jobcard->pre_acceptance_file_id;
+        $this->icon = null;
+        $this->icon_id = $jobcard->pre_acceptance_file_id;
+        $this->iconName = $jobcard->preAcceptanceFile->file ?? '';
+        $this->showUploadModal = true;
+        $this->resetErrorBag();
+    }
+
+    public function closeUploadModal()
+    {
+        $this->pre_acceptance_file_id = null;
+        $this->icon = null;
+        $this->iconName = '';
+        $this->icon_id = null;
+        $this->showUploadModal = false;
+        $this->resetErrorBag();
+    }
+
+    public function savePreAcceptanceDocument()
+    {
+        $this->validate([
+            'icon_id' => 'required|integer',
+        ]);
+
+        $jobcard = Jobcard::find($this->productStock_id);
+
+        if (! $jobcard) {
+            $this->dispatch('swal:toast', ['type' => 'error', 'title' => '', 'message' => 'Job card not found.']);
+            return;
+        }
+
+        $jobcard->update([
+            'pre_acceptance_file_id' => $this->icon_id,
+        ]);
+
+        $this->dispatch('swal:toast', ['type' => 'success', 'title' => '', 'message' => 'Document uploaded successfully!']);
+        $this->closeUploadModal();
+    }
+
+    public function updatedIcon()
+    {
+        $this->validate([
+            'icon' => 'required|file|mimes:jpg,jpeg,png,webp,pdf,doc,docx|max:2048',
+        ]);
+
+        if (! empty($this->icon)) {
+            $this->iconName = $this->icon->store('transaction_image', 'public_root');
+            $uploadid = UploadImage::create([
+                'file' => $this->iconName,
+            ]);
+            $this->iconName = $uploadid->file;
+            $this->icon_id = $uploadid->id;
+            $this->pre_acceptance_file_id = $uploadid->id;
+        }
+
+        $this->dispatch('swal:toast', ['type' => 'success', 'title' => 'Transaction details image uploaded']);
+    }
+
+    public function acceptRequest($id)
     {
         $request = Jobcard::with('jobcardProduct.jobcardSerialNumber')->find($id);
-        JobCardProduct::where('jobcard_id',$id)->where('jobcard_id', '!=', 0)->update(['is_dispatch' => 1]);
-        addNotificationLog('job_card',$id,0,1,'accept',0,1,1,11,1,1);
-        if ($request) {
-            $request->status = 0;
-            $request->is_erp = 1;
-            $request->is_dispatch = 2;
-             $request->accept_date = date('Y-m-d H:i:s');
-            $request->save();
-        
-            foreach ($request->jobcardProduct as $jobcardProduct) {
-                foreach ($jobcardProduct->jobcardSerialNumber as $serialNumber) {
-                    $serialNumber->status = 0;
-                    $serialNumber->is_erp = 1;
-                    $serialNumber->is_admin = 0;
-                    $serialNumber->save();
-                }
+
+        if (! $request || ! $this->ensurePreAcceptanceDocument($request)) {
+            return;
+        }
+
+        JobCardProduct::where('jobcard_id', $id)->where('jobcard_id', '!=', 0)->update(['is_dispatch' => 1]);
+        addNotificationLog('job_card', $id, 0, 1, 'accept', 0, 1, 1, 11, 1, 1);
+        $request->status = 0;
+        $request->is_erp = 1;
+        $request->is_dispatch = 2;
+        $request->accept_date = date('Y-m-d H:i:s');
+        $request->save();
+
+        foreach ($request->jobcardProduct as $jobcardProduct) {
+            foreach ($jobcardProduct->jobcardSerialNumber as $serialNumber) {
+                $serialNumber->status = 0;
+                $serialNumber->is_erp = 1;
+                $serialNumber->is_admin = 0;
+                $serialNumber->save();
             }
         }
-        $this->dispatch('swal:toast',['type' => 'success','title'=>'','message'=>'Request Accepted!']);
+
+        $this->dispatch('swal:toast', ['type' => 'success', 'title' => '', 'message' => 'Request Accepted!']);
         return redirect(route('erp.Intransit.jobcard.history'));
     }
 
@@ -102,6 +177,11 @@ class EditJobcardProductStockController extends Component
         $id = $this->jobcardProduct_id->id;
 
         $request = Jobcard::with('jobcardProduct.jobcardSerialNumber')->find($id);
+
+        if (! $request || ! $this->ensurePreAcceptanceDocument($request)) {
+            return;
+        }
+
         $jobcardProducts = JobCardProduct::where('jobcard_id',$id)->first();
 
         if ($request) {
@@ -147,6 +227,20 @@ class EditJobcardProductStockController extends Component
         }
         $this->dispatch('swal:toast',['type' => 'success','title'=>'','message'=>'Request Declined!']);
         return redirect(route('erp.Intransit.jobcard.history'));
+    }
+
+    private function ensurePreAcceptanceDocument(Jobcard $jobcard): bool
+    {
+        if ((int) $jobcard->transfer_type !== 2) {
+            return true;
+        }
+
+        if (! empty($jobcard->pre_acceptance_file_id)) {
+            return true;
+        }
+
+        $this->dispatch('swal:toast', ['type' => 'error', 'title' => '', 'message' => 'Please upload a document before taking action on return products.']);
+        return false;
     }
 
 }

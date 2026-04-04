@@ -34,7 +34,9 @@ class Jobcard extends Model
         'is_send',
         'is_done',
         'is_mail_send',
-        'complaint_id'
+        'complaint_id',
+        'ready_to_dispatch_due_date',
+        'pre_acceptance_file_id',
     ];
 
     public function jobcardProduct()
@@ -55,5 +57,8 @@ class Jobcard extends Model
         return $this->hasOne(Customer::class,'id','customer_id');
     }
     
-  
+     public function preAcceptanceFile()
+    {
+        return $this->belongsTo(UploadImage::class, 'pre_acceptance_file_id');
+    }
 }
