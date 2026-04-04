@@ -74,6 +74,7 @@ use App\Livewire\Erp\ZoneCityController;
 use App\Livewire\Erp\ZoneController;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Route;
+use App\Livewire\Erp\BlockSerialNumber;
 
 Route::prefix('erp')->name('erp.')->group(function () {
 
@@ -236,6 +237,8 @@ Route::prefix('erp')->name('erp.')->group(function () {
         Route::get('pdf-jobcard-product', GeneratePdf::class)->name('pdf.jobcard');
 
         Route::get('claim-user-detail/{id}', ClaimUserDetail::class)->name('claim_user_detail');
+
+        Route::get('block-serial-number', BlockSerialNumber::class)->name('block-serial-number');
 
     });
 });

@@ -51,41 +51,55 @@
                                 </a>
                             </div>
                         @endif    
-                        
+                        @if($isBlockedSerialComplaint && $complaints->status == 0)
+                           <span class="badge bg-danger mb-2" style="font-size:12px;">
+                              <i class="bx bx-flag"></i> Blocked Serial Number
+                           </span>
+                        @endif
                   <div class="">
-                     @if($complaints->status == 0 && $complaints->ready_to_dispatch == 0)
-                           <a href="javascript:;"
-                              @click="$dispatch('openRDispatch', { value: 'RWR', id: {{ $complaints->id }} })"
-                              class="btn btn-outline-warning btn-sm" style="font-size:13px;">
-                           RWR
-                           </a>
-                    
-                           <a href="javascript:;" wire:click="readyToDispatch" class="btn btn-outline-warning btn-sm" style="font-size:13px;">
-                              Ready To Dispatch
-                           </a>
-                           
+                     @if($isBlockedSerialComplaint && $complaints->status == 0)
+                        <div>
                            <a href="javascript:;"
                               @click="$dispatch('openRDispatch', { value: 'creditNotes', id: {{ $complaints->id }} })"
                               class="btn btn-outline-warning btn-sm" style="font-size:13px;">
                               Credit Note
                            </a>
-                     @else 
-                       @if($complaints->status == 0)
-                           <a href="javascript:;"
-                                 @click="$dispatch('openRDispatch', { value: 'replacement', id: {{ $complaints->id }} })"
+                        </div>
+                     @else
+                        @if($complaints->status == 0 && $complaints->ready_to_dispatch == 0)
+                              <a href="javascript:;"
+                                 @click="$dispatch('openRDispatch', { value: 'RWR', id: {{ $complaints->id }} })"
                                  class="btn btn-outline-warning btn-sm" style="font-size:13px;">
-                              Replacement
+                              RWR
                               </a>
-                           @if($complaints->ready_to_dispatch == 1)
-                           <a href="javascript:;" wire:click="confirmReleaseReadyDispatch"
-                              class="btn btn-outline-danger btn-sm" style="font-size:13px;">
-                              Released
-                           </a>
+
+                              <a href="javascript:;" wire:click="readyToDispatch" class="btn btn-outline-warning btn-sm" style="font-size:13px;">
+                                 Ready To Dispatch
+                              </a>
+
+                              <a href="javascript:;"
+                                 @click="$dispatch('openRDispatch', { value: 'creditNotes', id: {{ $complaints->id }} })"
+                                 class="btn btn-outline-warning btn-sm" style="font-size:13px;">
+                                 Credit Note
+                              </a>
+                        @else
+                          @if($complaints->status == 0)
+                              <a href="javascript:;"
+                                    @click="$dispatch('openRDispatch', { value: 'replacement', id: {{ $complaints->id }} })"
+                                    class="btn btn-outline-warning btn-sm" style="font-size:13px;">
+                                 Replacement
+                                 </a>
+                              @if($complaints->ready_to_dispatch == 1)
+                              <a href="javascript:;" wire:click="confirmReleaseReadyDispatch"
+                                 class="btn btn-outline-danger btn-sm" style="font-size:13px;">
+                                 Released
+                              </a>
+                              @endif
+                           @elseif($complaints->dispatch_status == 0 && $complaints->status == 1)
+                            <a href="javascript:;" @click="$dispatch('openDispatch', { id: {{ $complaints->id }} })"
+                               class="btn btn-outline-warning btn-sm d-none"> Dispatch
+                              </a>
                            @endif
-                        @elseif($complaints->dispatch_status == 0 && $complaints->status == 1)
-                         <a href="javascript:;" @click="$dispatch('openDispatch', { id: {{ $complaints->id }} })"
-                            class="btn btn-outline-warning btn-sm d-none"> Dispatch
-                           </a>
                         @endif
                      @endif
                   </div>

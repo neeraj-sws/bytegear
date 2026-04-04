@@ -5,6 +5,7 @@ const salesFollowUpReportPhone = '9340029207';
 const salesFollowUpReportPhoneOne = '8878456272';
 const salesFollowUpReportPhoneTwo = '7748018188';
 const salesFollowUpReport = 'sales_follow_up_report';
+const blockedSerialNumberNotificationPhone = '919340029207';
 
 
 // New 
