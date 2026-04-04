@@ -607,6 +607,7 @@ class JobCardCronController extends Controller
         }        
     }
 
+        // Cron job to release ready-to-dispatch job cards back to service center if not dispatched on due date
     public function jobCardReadyToDispatchRelease()
     {
         $jobcards = Jobcard::where('reciever_type', 3)
@@ -715,5 +716,7 @@ class JobCardCronController extends Controller
 
         return $response->successful();
     }
+
+   // end
 
 }
