@@ -106,207 +106,200 @@ class AddJobcardController extends Component
             $this->materialCode = $product->hsn_number;
             $this->unknownsSerialNumber = $product->unknown_serial_number;
         }
-        
+        $this->serailNumber = [];
+        $this->quantity = 0;
+        $this->productSerialNumber = [];
+        if ($this->unknownsSerialNumber == 0 && $this->product_id) {
+            $column = $this->product_type == 2 ? 'is_damage' : 'is_fresh';
+            $alreadyUsedIds = JobCardProduct::where('time', $this->time)
+                ->where('product_id', $this->product_id)->pluck('id');
+            $excludeSerialIds = JobcardSerialNumber::whereIn('jobcard_product_id', $alreadyUsedIds)
+                ->pluck('id')->toArray();
+            $this->productSerialNumber = JobcardSerialNumber::where('is_unknown_serailnumber', 0)
+                ->where('product_id', $this->product_id)
+                ->where('is_servicecenter', 1)
+                ->where('servicecenter_id', $this->user_ids)
+                ->where($column, 1)
+                ->whereNotIn('id', $excludeSerialIds)
+                ->get();
+        }
     }
     
    
 
-   public function storeSerialNumber(Request $request)
+   public function storeSerialNumber()
 {
-        
         $validations = [
             'product_id' => 'required',
-            'quantity' => 'required',
+            'quantity'   => 'required',
         ];
-        
-         
-         if ($this->unknownsSerialNumber === 0) {
-             if($this->type == 'excel'){
+
+        if ($this->unknownsSerialNumber == 0) {
+            if ($this->type == 'excel') {
                 $validations['file'] = 'required|mimes:xlsx,xls';
-            }else{
+            } elseif ($this->type == 'dropdown') {
+                $validations['serailNumber'] = 'required|array|min:1';
+            } else {
                 $validations['tags'] = 'required|string';
             }
-        } 
-        
-     
-      
-        $jobcardSerailNumber =  JobcardSerialNumber::where('product_id',$this->product_id)->where('is_servicecenter',1)->where('servicecenter_id',$this->user_ids)->get();
-        
-        if($this->product_type == 1){
-            if($this->quantity > $jobcardSerailNumber->where('is_fresh',1)->count() || $this->quantity == 0){
-                $message = "The quantity must be equal to " . $jobcardSerailNumber->where('is_fresh',1)->count() . ".";
-                $this->dispatch('swal:toast', [
-                        'type' => 'error',
-                        'message' => $message,
-                    ]);
-                    return;
+        }
+
+        if ($this->unknownsSerialNumber == 0 && $this->type == 'dropdown') {
+            $this->quantity = is_array($this->serailNumber) ? count($this->serailNumber) : 0;
+            if ($this->quantity == 0) {
+                $this->dispatch('swal:toast', ['type' => 'error', 'message' => 'Please select stock serial numbers.']);
+                return;
             }
-        }elseif($this->product_type == 2){
-            if($this->quantity > $jobcardSerailNumber->where('is_damage',1)->count() || $this->quantity == 0){
-                $message = "The quantity must be equal to " . $jobcardSerailNumber->where('is_damage',1)->count() . ".";
-                $this->dispatch('swal:toast', [
-                        'type' => 'error',
-                        'message' => $message,
-                    ]);
-                    return;
-            }
-        } 
-        
-        
-         $this->validate($validations);
-        
-   
-    
-        $productData = Product::where('id',$this->product_id)->first();
-        
-        
+        }
+
+        $this->validate($validations);
+
+        $jobcardSerailNumber = JobcardSerialNumber::where('product_id', $this->product_id)
+            ->where('is_servicecenter', 1)->where('servicecenter_id', $this->user_ids)->get();
+
+        $column = $this->product_type == 2 ? 'is_damage' : 'is_fresh';
+        $available = $jobcardSerailNumber->where($column, 1)->count();
+        if ($this->quantity > $available || $this->quantity == 0) {
+            $this->dispatch('swal:toast', ['type' => 'error', 'message' => "The quantity must be equal to {$available}."]);
+            return;
+        }
+
+        $productData = Product::find($this->product_id);
         $product_stock_id = JobCardProduct::create([
-            'product_id' => $this->product_id, 
-            'quantity' => $this->quantity,
-            'time'=>$this->time,
-            'price' => $productData->price,
-            'tax'=> $productData->tex,
-            'commission'=> $productData->commission ?? 0,
-            'is_id' => $this->user_ids,
-            'reciever_type' => 5,
-           
+            'product_id'   => $this->product_id,
+            'quantity'     => $this->quantity,
+            'time'         => $this->time,
+            'price'        => $productData->price,
+            'tax'          => $productData->tex,
+            'commission'   => $productData->commission ?? 0,
+            'is_id'        => $this->user_ids,
+            'reciever_type'=> 5,
         ]);
 
-        $serialNumbers = [];
-        $duplicates = [];
-
         $sids = [];
-        
-        
 
-        if($this->unknownsSerialNumber == 0){
-              \Log::info('after validation  file, tag1:'.$this->unknownsSerialNumber);
-              
-             if($this->type == 'excel'){
+        if ($this->unknownsSerialNumber == 0) {
+
+            if ($this->type == 'dropdown') {
+                $selectedIds = is_array($this->serailNumber) ? array_values(array_unique(array_map('intval', $this->serailNumber))) : [];
+                $count = count($selectedIds);
+                $dbSerials = JobcardSerialNumber::where('is_unknown_serailnumber', 0)
+                    ->where('product_id', $this->product_id)
+                    ->where('is_servicecenter', 1)
+                    ->where('servicecenter_id', $this->user_ids)
+                    ->whereIn('id', $selectedIds)
+                    ->where($column, 1)
+                    ->get();
+                if ($dbSerials->count() != $count) {
+                    $this->dispatch('swal:toast', ['type' => 'error', 'message' => 'Serial number not matched.']);
+                    return;
+                }
+                foreach ($dbSerials as $record) {
+                    $sids[] = $record->id;
+                    $record->update(['jobcard_product_id' => $product_stock_id->id]);
+                }
+
+            } elseif ($this->type == 'excel') {
+                $serialNumbers = [];
+                $duplicates = [];
                 $spreadsheet = IOFactory::load($this->file->getRealPath());
                 $sheet = $spreadsheet->getActiveSheet();
                 $highestRow = $sheet->getHighestDataRow();
                 for ($row = 2; $row <= $highestRow; $row++) {
                     $serialNumber = trim($sheet->getCell('A' . $row)->getValue());
                     if ($serialNumber) {
-                        if (in_array($serialNumber, $serialNumbers)) {
-                            $duplicates[] = $serialNumber; 
-                        } else {
-                            $serialNumbers[] = $serialNumber;
-                        }
+                        in_array($serialNumber, $serialNumbers) ? $duplicates[] = $serialNumber : $serialNumbers[] = $serialNumber;
                     }
-                }  
-                        
-            }else{
-                $tags_arr = explode(',',$this->tags);
-                foreach ($tags_arr as $row) {
-                    $serialNumber = $row;
-                    if ($row) {
-                        if (in_array($serialNumber, $serialNumbers)) {
-                            $duplicates[] = $serialNumber; 
-                        } else {
-                            $serialNumbers[] = $serialNumber;
-                        }
-                        
-                        
-                        
-                    }
-                  
                 }
-               
-            }
-            
-            
-            if(empty($duplicates)){
-            $count = count($serialNumbers);
-
-            if ($count !== (int) $this->quantity) {
-                $this->dispatch('swal:toast', ['type' => 'error', 'message' => "Quantity is not match."]);
-                return;
-            }
-
-            // Check serial numbers in JobcardSerialNumber (existing records only)
-            $serviceSenterSerialNumberInTransit = JobcardSerialNumber::where('is_unknown_serailnumber',0)
-                ->where('product_id',$this->product_id)
-                ->where('is_servicecenter',1)
-                ->where('servicecenter_id',$this->user_ids)
-                ->whereIn('serial_number',$serialNumbers)
-                ->get();
-                
-                
-                 $returnCount = 0;    
-                
-                
-                   
-                    if($this->product_type == 1){
-                        $returnCount = $serviceSenterSerialNumberInTransit->where('is_fresh',1)->count();
-                    } elseif($this->product_type == 2){
-                         $returnCount = $serviceSenterSerialNumberInTransit->where('is_damage',1)->count();
-                    }
-               
-                     // Agar Excel ke serials ka count aur DB count mismatch kare
-                    if($returnCount != $count){ 
-                        $this->dispatch('swal:toast', [
-                            'type' => 'error',
-                            'message' => "Serial number not matched"
-                        ]);
-                        return;
-                    }
-        
-                    if ($returnCount <= 0) {  
-                        $this->dispatch('swal:toast', [
-                            'type' => 'error',
-                            'message' => "Serial number not matched"
-                        ]);
-                        return;
-                    }
-                    
-                    
-                    
-                    
-                    
-                
-                }else{
-                     $this->dispatch('swal:toast', ['type' => 'error', 'message' => "Duplicate serial number found in the Excel file!"]);
+                if (!empty($duplicates)) {
+                    $this->dispatch('swal:toast', ['type' => 'error', 'message' => 'Duplicate serial number found in the Excel file!']);
                     return;
                 }
-                
-           
+                $count = count($serialNumbers);
+                if ($count !== (int) $this->quantity) {
+                    $this->dispatch('swal:toast', ['type' => 'error', 'message' => 'Quantity is not match.']);
+                    return;
+                }
+                $dbSerials = JobcardSerialNumber::where('is_unknown_serailnumber', 0)
+                    ->where('product_id', $this->product_id)
+                    ->where('is_servicecenter', 1)
+                    ->where('servicecenter_id', $this->user_ids)
+                    ->whereIn('serial_number', $serialNumbers)
+                    ->where($column, 1)
+                    ->get();
+                if ($dbSerials->count() != $count || $dbSerials->count() <= 0) {
+                    $this->dispatch('swal:toast', ['type' => 'error', 'message' => 'Serial number not matched.']);
+                    return;
+                }
                 foreach ($serialNumbers as $serial) {
-                                 $existingRecord = JobcardSerialNumber::where('product_id',$this->product_id)
-                                ->where('serial_number', $serial)
-                                ->first();
-            
-                            if ($existingRecord) {
-                                $sids[] = $existingRecord->id;
-                                $existingRecord->update(['jobcard_product_id' => $product_stock_id->id]);
-                            }
-                        
-                     }
-            
-            
-        
-            }else{
-                 $column = $this->product_type == 2 ? 'is_damage' : 'is_fresh';
-                 
-                 
-                  for($i = 1; $i  <= $this->quantity; $i++){
-                    $adminSerialNumber = JobcardSerialNumber::where('is_unknown_serailnumber',1)->where('product_id',$this->product_id)->where('is_servicecenter',1)->whereNot('jobcard_product_id',$product_stock_id->id)->where('servicecenter_id',$this->user_ids)->whereNot('jobcard_product_id',$product_stock_id->id)->where($column,1)->first();
-        
-                    if (!empty($adminSerialNumber)) {
-                        $sids[] = $adminSerialNumber->id;
-                        $adminSerialNumber->update(['jobcard_product_id' => $product_stock_id->id]);
+                    $rec = $dbSerials->firstWhere('serial_number', $serial);
+                    if ($rec) {
+                        $sids[] = $rec->id;
+                        $rec->update(['jobcard_product_id' => $product_stock_id->id]);
                     }
-                  }
+                }
+
+            } else {
+                $serialNumbers = [];
+                $duplicates = [];
+                $tags_arr = explode(',', $this->tags);
+                foreach ($tags_arr as $row) {
+                    $serialNumber = trim($row);
+                    if ($serialNumber) {
+                        in_array($serialNumber, $serialNumbers) ? $duplicates[] = $serialNumber : $serialNumbers[] = $serialNumber;
+                    }
+                }
+                if (!empty($duplicates)) {
+                    $this->dispatch('swal:toast', ['type' => 'error', 'message' => 'Duplicate serial number found!']);
+                    return;
+                }
+                $count = count($serialNumbers);
+                if ($count !== (int) $this->quantity) {
+                    $this->dispatch('swal:toast', ['type' => 'error', 'message' => 'Quantity is not match.']);
+                    return;
+                }
+                $dbSerials = JobcardSerialNumber::where('is_unknown_serailnumber', 0)
+                    ->where('product_id', $this->product_id)
+                    ->where('is_servicecenter', 1)
+                    ->where('servicecenter_id', $this->user_ids)
+                    ->whereIn('serial_number', $serialNumbers)
+                    ->where($column, 1)
+                    ->get();
+                if ($dbSerials->count() != $count || $dbSerials->count() <= 0) {
+                    $this->dispatch('swal:toast', ['type' => 'error', 'message' => 'Serial number not matched.']);
+                    return;
+                }
+                foreach ($serialNumbers as $serial) {
+                    $rec = $dbSerials->firstWhere('serial_number', $serial);
+                    if ($rec) {
+                        $sids[] = $rec->id;
+                        $rec->update(['jobcard_product_id' => $product_stock_id->id]);
+                    }
+                }
             }
-    
-         $product_stock_id->jobcard_serial_numbers = json_encode($sids);
+
+        } else {
+            for ($i = 1; $i <= $this->quantity; $i++) {
+                $adminSerialNumber = JobcardSerialNumber::where('is_unknown_serailnumber', 1)
+                    ->where('product_id', $this->product_id)
+                    ->where('is_servicecenter', 1)
+                    ->where('servicecenter_id', $this->user_ids)
+                    ->whereNot('jobcard_product_id', $product_stock_id->id)
+                    ->where($column, 1)
+                    ->first();
+                if (!empty($adminSerialNumber)) {
+                    $sids[] = $adminSerialNumber->id;
+                    $adminSerialNumber->update(['jobcard_product_id' => $product_stock_id->id]);
+                }
+            }
+        }
+
+        $product_stock_id->jobcard_serial_numbers = json_encode($sids);
         $product_stock_id->save();
-        
-        $this->dispatch('swal:toast',['type' => 'success','title'=>'','message'=>'Excel file uploaded successfully!']);
-        
+
+        $this->dispatch('swal:toast', ['type' => 'success', 'title' => '', 'message' => 'Item added successfully!']);
         $this->resetModelForm();
-        $this->showModal = false; 
+        $this->showModal = false;
      }
     
       public function productstockdelete()
@@ -330,8 +323,8 @@ class AddJobcardController extends Component
 
       public function resetModelForm()
       {
-          $this->reset(['product_id', 'materialCode', 'quantity', 'file', 'showModal','unknownsSerialNumber']);
-          $this->resetErrorBag(); 
+          $this->reset(['product_id', 'materialCode', 'quantity', 'file', 'showModal', 'unknownsSerialNumber', 'tags', 'serailNumber', 'productSerialNumber']);
+          $this->resetErrorBag();
       }
       
     public function store()
