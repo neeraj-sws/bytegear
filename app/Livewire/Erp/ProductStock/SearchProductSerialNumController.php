@@ -30,12 +30,14 @@ class SearchProductSerialNumController extends Component
  
     public function render()
     { 
+        
         $this->jobcardSearch = jobcardSerialNumber::with('product')->where('serial_number', $this->query)->first(); 
        
         
         $sars = $this->query;
         if ($this->query) { 
             $this->jobcarSerialnumber  = JobcardSerialNumber::whereRaw("FIND_IN_SET(?, serial_number)", [$this->query])->pluck('id')->toArray();
+           
             $jobcardsn = $this->jobcarSerialnumber;
             $this->productStocks = JobCardProduct::with('jobcard','product')
                 ->where(function($query) use ($jobcardsn) {
@@ -44,6 +46,7 @@ class SearchProductSerialNumController extends Component
                     }
                 })
                 ->get();  
+               
             if($this->query && empty($jobcardsn)){
                 $this->productStocks = null;
             }

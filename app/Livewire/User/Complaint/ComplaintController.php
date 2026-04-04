@@ -51,7 +51,7 @@ class ComplaintController extends Component
        $this->all = Complaint::where('service_center_id',$id)->count();
        $this->pending = Complaint::where('service_center_id',$id)->where('status',0)->where('ready_to_dispatch', 0)->count();
        $this->ready_dispatch = Complaint::where('service_center_id',$id)->where('status',0)->where('ready_to_dispatch', 1)->count();
-       $this->replacement = Complaint::where('service_center_id',$id)->where('status', 1)->where('dispatch_status', 1)->count();
+        $this->replacement = Complaint::where('service_center_id',$id)->where('status', 1)->where('dispatch_status', 1)->count();
        $this->credit_note   = Complaint::where('service_center_id',$id)->where('status',3)->where('dispatch_status',1)->count();
        $this->rws = Complaint::where('service_center_id',$id)->where('status', 2)->where('dispatch_status',1)->count();
        
@@ -69,7 +69,6 @@ class ComplaintController extends Component
      public function updateStatus($status)
     {
         $this->status = $status;
-        $this->resetPage();
     }
     
         public function filter()
@@ -99,17 +98,7 @@ class ComplaintController extends Component
     public function render()
     {
        $id = Auth::guard('web')->user()->id;
-       $query = Complaint::where('service_center_id',$id)
-           ->orderBy('Updated_at','Desc')
-           ->addSelect([
-               'has_blocked_serial' => JobcardSerialNumber::query()
-                   ->selectRaw('1')
-                   ->join('jobcard_products as jp', 'jp.id', '=', 'jobcard_serial_numbers.jobcard_product_id')
-                   ->join('jobcards as j', 'j.id', '=', 'jp.jobcard_id')
-                   ->whereColumn('j.complaint_id', 'complaints.id')
-                   ->where('jobcard_serial_numbers.is_blocked_serial_number', 1)
-                   ->limit(1),
-           ]);
+       $query = Complaint::where('service_center_id',$id)->orderBy('Updated_at','Desc');
        if(!empty($this->productId1)){
           $query->where('product_id', $this->productId1);
        }
@@ -132,12 +121,11 @@ class ComplaintController extends Component
        }
        
        if($this->status == 2){
-         $query->where('status', 0)->where('ready_to_dispatch', 0);
-       }elseif($this->status == 6){
-           $query->where('status', 0)->where('ready_to_dispatch', 1);
-       }elseif($this->status == 3){
+        $query->where('status', 0)->where('ready_to_dispatch', 0);       }elseif($this->status == 3){
            $query->where('status', 1)->where('dispatch_status', 1);
-       }elseif($this->status == 4){
+       }elseif($this->status == 6){
+        $query->where('status', 0)->where('ready_to_dispatch', 1);
+       } elseif($this->status == 4){
            $query->where('status',3)->where('dispatch_status',1);
        }elseif($this->status == 5){
            $query->where('status',2)->where('dispatch_status',1);
@@ -825,6 +813,7 @@ XML;
         } elseif ($this->status == 5) {
             $query->where('status', 2)->where('dispatch_status', 1);
         }
+ 
 
         $serial = 1;
         $writeBlockCount = 1000;
@@ -845,17 +834,18 @@ XML;
                 Log::info("Processing chunk with " . count($complaints) . " complaints, writeBlockCount={$writeBlockCount}");
                 foreach ($complaints as $complaint) {
                     $customerInfo = ucwords($complaint->Customer->full_name ?? 'N/A') . ($complaint->Customer->phone ? ' ' . $complaint->Customer->phone : '');
-                    if ($complaint->status == 1) {
+                     if($complaint->status == 1){
                         $status = 'Replacement';
-                    } elseif ($complaint->status == 2) {
+                     }elseif($complaint->status == 2){
                         $status = 'Return Without Replace';
-                    } elseif ($complaint->status == 3) {
+                     } elseif ($complaint->status == 3) {
                         $status = 'Credit Note';
                     } elseif ($complaint->status == 0 && $complaint->ready_to_dispatch == 1) {
                         $status = 'Ready to Dispatch';
                     } else {
                         $status = 'Pending';
                     }
+ 
                     $vals = [
                         $serial++,
                         $complaint->complain_code ?? 'N/A',
@@ -986,4 +976,3 @@ XML;
         ]);
     }
 }
-

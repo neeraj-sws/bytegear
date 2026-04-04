@@ -55,70 +55,20 @@
                             </div>
                         </div>
             
-                       <div class="row">
+                        <div class="row">
                             <div class="col-8 mt-3">
                                 <div class="form-group">    
-                                    <label class="form-label">Choose File <sup class="text-danger">*</sup></label>             
-                                    <input type="file" 
-                                        class="form-control" 
-                                        id="icon" 
-                                        wire:model="icon" 
-                                        accept=".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx"  />
+                                <label class="form-label">Choose File</label>             
+                                <input type="file"  class="form-control" id="icon"  wire:model="icon"   accept="image/*"  /> 
                                 </div>
                             </div>
-
                             <div class="col-4 mt-3"> 
-
-                                {{-- NEW UPLOAD --}}
-                                @if($icon instanceof \Livewire\TemporaryUploadedFile)
-
-                                    @php
-                                        $ext = strtolower($icon->getClientOriginalExtension());
-                                    @endphp
-
-                                    {{-- IMAGE --}}
-                                    @if(in_array($ext, ['jpg','jpeg','png','webp']))
-                                        <img class="img-fluid mt-4" src="{{ $icon->temporaryUrl() }}" width="100" height="100">
-
-                                    {{-- DOCUMENT --}}
-                                    @else
-                                        <div class="mt-4 text-center">
-                                            <a href="{{ $icon->temporaryUrl() }}" download class="text-decoration-none">
-                                                <div style="font-size: 40px;">📄</div>
-                                                <small>Download File</small>
-                                            </a>
-                                        </div>
-                                    @endif
-
-                                {{-- EXISTING FILE --}}
-                                @elseif(!empty($iconName))
-
-                                    @php
-                                        $ext = strtolower(pathinfo($iconName, PATHINFO_EXTENSION));
-                                    @endphp
-
-                                    {{-- IMAGE --}}
-                                    @if(in_array($ext, ['jpg','jpeg','png','webp']))
-                                        <img class="img-fluid mt-4" src="{{ asset($iconName) }}" width="100" height="100">
-
-                                    {{-- DOCUMENT --}}
-                                    @else
-                                        <div class="mt-4 text-center">
-                                            <a href="{{ asset($iconName) }}" download class="text-decoration-none">
-                                                <div style="font-size: 40px;">📄</div>
-                                                <small>Download File</small>
-                                            </a>
-                                        </div>
-                                    @endif
-
+                                @if(!empty($iconName))
+                                    <img class="img-fluid mt-4" src="{{ asset($iconName) }}" width="100px" height="100px">
                                 @endif
-
                             </div>
-
-                            @error('icon') 
-                                <span class="text-danger error">{{ $message }}</span> 
-                            @enderror
-                        </div>
+                                @error('icon') <span class="text-danger error">{{ $message }}</span> @enderror
+                            </div>
                     </div>
 
                     <div class="modal-footer">

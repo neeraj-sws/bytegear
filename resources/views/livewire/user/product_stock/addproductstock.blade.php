@@ -104,13 +104,6 @@
                                                wire:model.change="type">
                                         <label class="form-check-label" for="typeExcel">Excel</label>
                                     </div>
-                                    <div class="form-check form-check-inline">
-                                        <input class="form-check-input" type="radio" 
-                                               id="typeDropdown" 
-                                               value="dropdown" 
-                                               wire:model.change="type">
-                                        <label class="form-check-label" for="typeDropdown">Dropdown</label>
-                                    </div>
                                 </div>
                             </div>
 
@@ -125,27 +118,12 @@
                                         </div>
                                     </div>
                                 </div>
-                            @elseif($this->type == 'dropdown')
-                                <div class="col-md-6">
-                                    <div class="form-group mb-3">
-                                        <label for="serailnumber" class="form-label">Serial Numbers</label>
-                                        <select class="form-select select2" id="serailnumber" wire:model.live="serailNumber" multiple>
-                                            @foreach ($productSerialNumber as $sn)
-                                                <option value="{{ $sn->id }}">{{ $sn->serial_number }}</option>
-                                            @endforeach
-                                        </select>
-                                        @error('serailNumber') <span class="error text-danger">{{ $message }}</span> @enderror
-                                        @if(empty($productSerialNumber) || count($productSerialNumber) == 0)
-                                            <small class="text-muted">No stock serial numbers found.</small>
-                                        @endif
-                                    </div>
-                                </div>
-                            @else
+                                @else
                             <div class="col-md-6" wire:ignore.self>
                             <div class="form-group mb-3">
                                 <label for="file" class="form-label">Serial Numbers</label>
                                 <div id="tags-input" aria-label="tags input container"></div>
-                                  <input type="hidden" id="tag-hidden" wire:model="tags" name="tags" value="">
+                                  <input type="hidden" id="tag-hidden" wire:model="tags" name="tags" value="{{ $tags }}">
                                 @error('tags') <span class="error text-danger">{{ $message }}</span> @enderror
                                
                             </div>
@@ -325,33 +303,27 @@
 <script src="https://cdn.jsdelivr.net/npm/@yaireo/tagify"></script>
     <script>
         document.addEventListener('livewire:init', () => {
-            $('#serailnumber').select2({ placeholder: "Select Serial Number" })
-            .on('change', function() {
-                var selected = $(this).val() || [];
-                @this.set('serailNumber', selected);
-                @this.set('quantity', selected.length);
+            // Initialize Select2
+            $('#serailnumber').select2({ placeholder: "Select Serail Number"
+            }).on('change', function() { 
+                @this.set('serailNumber', $(this).val());
             });
-            $('#product_id').select2({ placeholder: "Select Product" })
-            .on('change', function() { @this.set('product_id', $(this).val()); });
-            $('#transfertype_id').select2({placeholder: "Select Type"}).on('change', function () {
-                @this.set('transfertype_id', $(this).val());
+            $('#product_id').select2({ placeholder: "Select Product"
+            }).on('change', function() { @this.set('product_id', $(this).val());
             });
+           $('#transfertype_id').select2({placeholder: "Select Type"}).on('change', function () {
+            @this.set('transfertype_id', $(this).val());
+        });
             Livewire.hook('morphed', (message, component) => {
-                if (!$('#serailnumber').hasClass('select2-hidden-accessible')) {
-                    $('#serailnumber').select2({ placeholder: "Select Serial Number" })
-                    .on('change', function() {
-                        var selected = $(this).val() || [];
-                        @this.set('serailNumber', selected);
-                        @this.set('quantity', selected.length);
-                    });
-                }
-                if (!$('#product_id').hasClass('select2-hidden-accessible')) {
-                    $('#product_id').select2({ placeholder: "Select Product" })
-                    .on('change', function() { @this.set('product_id', $(this).val()); });
-                }
-                if (!$('#transfertype_id').hasClass('select2-hidden-accessible')) {
-                    $('#transfertype_id').select2({ placeholder: "Select Type" });
-                }
+                $('#serailnumber').select2({
+                    placeholder: "Select Serail Number"
+                });
+                $('#product_id').select2({
+                    placeholder: "Select Product"
+                });
+                $('#transfertype_id').select2({
+                    placeholder: "Select Type"
+                });
             });
         });
         

@@ -79,8 +79,7 @@ class Complaint extends Model
         'code',
         'invoice_file_id',
         'otp',
-        'credit_note_file',
-        'ready_to_dispatch'
+        'credit_note_file'
     ];  
     
     public function serviceCenter()

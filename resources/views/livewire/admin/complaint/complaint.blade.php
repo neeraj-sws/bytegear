@@ -1,15 +1,16 @@
 <div>
-    <style>
+<style>
         .readyDispatch {
             background-color: #0fb5ae !important;
         }
-
+ 
         .readyDispatch .nav-link,
         .readyDispatch.nav-link {
             background-color: #0fb5ae !important;
             color: #fff !important;
         }
     </style>
+ 
     @if ($isAdd || $isEdit)
         <livewire:admin.complaint.creat-complaint-controller :type="$isEdit ? 1 : 0" :edit-id="$editId" />
     @else

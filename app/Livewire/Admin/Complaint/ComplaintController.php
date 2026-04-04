@@ -37,7 +37,7 @@ class ComplaintController extends Component
     protected $paginationTheme = 'bootstrap';
     public $isEdit = false;
     public $isAdd = false;
-    public $editId =0,$all,$pending,$ready_dispatch,$complete,$replacement,$rws,$status =1,$products,$customers,$serviceCodes,$servicecenters,$service_center,$service_center1,$productId,$customer_id,$customer_id1,$productId1,$startDate,$endDate,$startDate1,$endDate1,$complaint_no,$complaint_no1,$service_code,$service_code1,$credit_note;
+    public $editId =0,$all,$pending,$complete,$replacement,$rws,$status =1,$products,$customers,$serviceCodes,$servicecenters,$service_center,$service_center1,$productId,$customer_id,$customer_id1,$productId1,$startDate,$endDate,$startDate1,$endDate1,$complaint_no,$complaint_no1,$service_code,$service_code1,$credit_note,$ready_dispatch;
 
     #[Layout('components.layouts.adminapp')]
      public function mount()
@@ -116,10 +116,10 @@ class ComplaintController extends Component
        
        
        if($this->status == 2){
-         $query->where('status', 0)->where('ready_to_dispatch', 0);
+         $query->where('status', 0); 
        }elseif($this->status == 6){
-           $query->where('status', 0)->where('ready_to_dispatch', 1);
-       }elseif($this->status == 3){
+        $query->where('status', 0)->where('ready_to_dispatch', 1);
+        }elseif($this->status == 3){
            $query->where('status', 1)->where('dispatch_status', 0);
         }elseif($this->status == 4){
            $query->where('status',3)->where('dispatch_status',1);
@@ -247,7 +247,7 @@ XML;
         // Write title and headers
         $writeRow(['Complaint Report'], $rowNum, $sheetHandle, 1); // Bold title
         $rowNum += 2;
-        $headers = ['S.No.', 'Complaint Number', 'Product', 'Customer', 'Service Code', 'Date'];
+        $headers = ['S.No.', 'Complaint Number','Service Center','Product', 'Customer', 'Service Code', 'Date'];
         $writeRow($headers, $rowNum, $sheetHandle, 1); // Bold headers
         $rowNum++;
 
@@ -275,6 +275,8 @@ XML;
         } elseif ($this->status == 6) {
             $query->where('status', 0)->where('ready_to_dispatch', 1);
         } elseif ($this->status == 3) {
+            $query->where('status', 1)->where('dispatch_status', 0);
+        } elseif ($this->status == 4) {
             $query->where('status', 1)->where('dispatch_status', 1);
         } elseif ($this->status == 4) {
             $query->where('status', 3)->where('dispatch_status', 1);
@@ -311,9 +313,11 @@ XML;
                     } else {
                         $status = 'Pending';
                     }
+ 
                     $vals = [
                         $serial++,
                         $complaint->complain_code ?? 'N/A',
+                        ucfirst($complaint->serviceCenter?->name),
                         ($complaint->ProductDetails->product_name ?? 'N/A') . ' - ' . ($complaint->ProductDetails->model_num ?? 'N/A'),
                         $customerInfo,
                         $complaint->service_complaint_code ?? 'N/A',

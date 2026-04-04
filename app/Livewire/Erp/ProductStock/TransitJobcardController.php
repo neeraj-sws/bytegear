@@ -2,17 +2,16 @@
 
 namespace App\Livewire\Erp\ProductStock;
 
-use App\Models\{AdminStock, Product, ProductSerial};
+use App\Models\{AdminStock,Product,ProductSerial};
 use App\Models\AdminProductStock;
 use App\Models\ErpProductStock;
 use App\Models\Jobcard;
 use App\Models\JobCardProduct;
 use App\Models\JobcardSerialNumberReject;
 use App\Models\NotificationLog;
-use App\Models\UploadImage;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\On;
 use Livewire\Component;
-use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 use Illuminate\Support\Facades\View;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -26,148 +25,74 @@ use Carbon\Carbon;
 class TransitJobcardController extends Component
 {
     protected $paginationTheme = 'bootstrap';
-
-    use WithFileUploads;
     use WithPagination;
-
-    public $editId, $serailNumber = [], $showModal = false, $showUploadModal = false;
+    public $editId,$serailNumber =[],$showModal= false;
     public $isEdit = false, $isAdd = false;
-    public $tranjectId, $dateOfDispach, $billNoDispach, $currierName, $productstock_id, $image_id, $uploadedImageId, $uniqueId;
+    public $tranjectId,$dateOfDispach,$billNoDispach,$currierName,$productstock_id,$image_id,$uploadedImageId,$uniqueId;
     public $transferType_id, $status;
-    public $pre_acceptance_file_id;
-    public $icon, $iconName, $icon_id;
 
-    public $jobcardProduct_id, $comment;
-    public $activeState = 1;
+    public $jobcardProduct_id,$comment;
+    public $activeState=1;
     public $sendCount;
     public $returnCount;
-    public $search, $productType;
-    public $perPage = 10;
-
-    protected $listeners = ['addComment'];
+    public $search,$productType;
+    public $perPage=10;
+    
+        protected $listeners = ['addComment'];
     public $jobcard_id;
 
     #[Layout('components.layouts.erp')]
     public function render()
-    {
-        $query = Jobcard::with('jobcardProduct.jobcardSerialNumber', 'jobcardPdf', 'preAcceptanceFile')->whereIn('reciever_type', [1, 4])->where('is_dispatch', 1);
-        $send = Jobcard::where('transfer_type', 1)->where('is_erp', 3)->where('is_admin', 2)->where('is_dispatch', 1);
-        $return = Jobcard::where('transfer_type', 2)->where('is_erp', 2)->where('is_admin', 3)->where('is_dispatch', 1);
+    {   
+         
+        $query = Jobcard::with('jobcardProduct.jobcardSerialNumber','jobcardPdf')->whereIn('reciever_type', [1,4])->where('is_dispatch',1);
+        $send = Jobcard::where('transfer_type',1)->where('is_erp',3)->where('is_admin',2)->where('is_dispatch',1);
+        $return = Jobcard::where('transfer_type',2)->where('is_erp',2)->where('is_admin',3)->where('is_dispatch',1);
 
-        if ($this->search) {
-            $query->where('jobcard_unicode', 'like', '%' . $this->search . '%');
+        if($this->search){
+                $query->where('jobcard_unicode', 'like', '%' . $this->search . '%');
+                $active->where('jobcard_unicode', 'like', '%' . $this->search . '%');
+                $inactive->where('jobcard_unicode', 'like', '%' . $this->search . '%');
         }
-        if ($this->productType) {
-            $query->where('product_type', $this->productType);
+        if($this->productType){
+                $query->where('product_type',$this->productType);
+
+                $active->where('product_type',$this->productType);
+                $inactive->where('product_type',$this->productType);
         }
-        if ($this->activeState) {
-            $query->where('transfer_type', $this->activeState);
+        if($this->activeState){
+            $query->where('transfer_type',$this->activeState);
         }
         $this->sendCount = $send->count();
         $this->returnCount = $return->count();
         $productstocks = $query->orderBy('created_at', 'desc')->paginate($this->perPage);
 
-        return view('livewire.erp.product_stock.transitjobcard', compact('productstocks'));
+        //  echo"<pre>";print_r($productstocks);die;
+
+
+        return view('livewire.erp.product_stock.transitjobcard',compact('productstocks'));
     }
 
     public function resetFilter()
     {
         $this->status = $this->transferType_id = '';
-        $this->activeState = '';
-        $this->productType = '';
+        $this->activeState = "";
+        $this->productType = "";
         $this->search = '';
     }
 
     public function resetForm()
     {
         $this->tranjectId = '';
-        $this->dateOfDispach = '';
-        $this->billNoDispach = '';
-        $this->currierName = '';
-        $this->image_id = '';
+        $this->dateOfDispach='';
+        $this->billNoDispach='';
+        $this->currierName= '';
+        $this->image_id= '';
         $this->resetErrorBag();
-    }
-
-    public function resetUploadForm()
-    {
-        $this->productstock_id = null;
-        $this->pre_acceptance_file_id = null;
-        $this->icon = null;
-        $this->iconName = '';
-        $this->icon_id = null;
-        $this->showUploadModal = false;
-        $this->resetErrorBag();
-    }
-
-    public function closeUploadModal()
-    {
-        $this->resetUploadForm();
-    }
-
-    public function openUploadModal($id)
-    {
-        $jobcard = Jobcard::find($id);
-
-        if (! $jobcard) {
-            return;
-        }
-
-        $this->productstock_id = $jobcard->id;
-        $this->pre_acceptance_file_id = $jobcard->pre_acceptance_file_id;
-        $this->icon = null;
-        $this->icon_id = $jobcard->pre_acceptance_file_id;
-        $this->iconName = $jobcard->preAcceptanceFile->file ?? '';
-        $this->showUploadModal = true;
-        $this->resetErrorBag();
-    }
-
-    public function savePreAcceptanceDocument()
-    {
-        $this->validate([
-            'icon_id' => 'required|integer',
-        ]);
-
-        $jobcard = Jobcard::find($this->productstock_id);
-
-        if (! $jobcard) {
-            $this->dispatch('swal:toast', ['type' => 'error', 'title' => '', 'message' => 'Job card not found.']);
-            return;
-        }
-
-        $jobcard->update([
-            'pre_acceptance_file_id' => $this->icon_id,
-        ]);
-
-        $this->dispatch('swal:toast', ['type' => 'success', 'title' => '', 'message' => 'Document uploaded successfully!']);
-        $this->closeUploadModal();
-    }
-
-    public function updatedIcon()
-    {
-        $this->validate([
-            'icon' => 'required|file|mimes:jpg,jpeg,png,webp,pdf,doc,docx',
-        ]);
-
-        if (! empty($this->icon)) {
-            $this->iconName = $this->icon->store('transaction_image', 'public_root');
-            $uploadid = UploadImage::create([
-                'file' => $this->iconName,
-            ]);
-            $this->iconName = $uploadid->file;
-            $this->icon_id = $uploadid->id;
-            $this->pre_acceptance_file_id = $uploadid->id;
-        }
-
-        $this->dispatch('swal:toast', ['type' => 'success', 'title' => 'Upload Document', 'message' => 'Document uploaded successfully!']);
     }
 
     public function confirmDelete($id)
     {
-        $request = Jobcard::find($id);
-        if (! $request || ! $this->ensurePreAcceptanceDocument($request)) {
-            return;
-        }
-
         $this->jobcard_id = $id;
         $this->dispatch('swal:confirm', [
             'title' => 'Are you sure?',
@@ -176,127 +101,110 @@ class TransitJobcardController extends Component
             'showCancelButton' => true,
             'confirmButtonText' => 'Yes, delete it!',
             'cancelButtonText' => 'Cancel',
-            'action' => 'addComment'
+            'action' => "addComment"
         ]);
     }
-
+    
     public function addComment()
-    {
-        $this->jobcardProduct_id = Jobcard::where('id', $this->jobcard_id)->first();
-        $this->isEdit = false;
-        $this->jobcard_id = '';
-        $this->showModal = true;
+    {   
+        $this->jobcardProduct_id = Jobcard::where('id',$this->jobcard_id)->first();
+        $this->isEdit = false; 
+         $this->jobcard_id = ''; 
+        $this->showModal = true; 
     }
 
     public function acceptRequest($id)
     {
         $request = Jobcard::with('jobcardProduct.jobcardSerialNumber')->find($id);
-
-        if (! $request || ! $this->ensurePreAcceptanceDocument($request)) {
-            return;
-        }
-
-        JobCardProduct::where('jobcard_id', $id)->where('jobcard_id', '!=', 0)->update(['is_dispatch' => 1]);
-        addNotificationLog('job_card', $id, 0, 1, 'accept', 0, 1, 1, 11, 1, 1);
-        $request->status = 0;
-        $request->is_erp = 1;
-        $request->is_dispatch = 2;
-        $request->accept_date = date('Y-m-d H:i:s');
-        $request->save();
-
-        foreach ($request->jobcardProduct as $jobcardProduct) {
-            foreach ($jobcardProduct->jobcardSerialNumber as $serialNumber) {
-                $serialNumber->status = 0;
-                $serialNumber->is_erp = 1;
-                $serialNumber->is_admin = 0;
-                $serialNumber->save();
+        JobCardProduct::where('jobcard_id',$id)->where('jobcard_id', '!=', 0)->update(['is_dispatch' => 1]);
+        addNotificationLog('job_card',$id,0,1,'accept',0,1,1,11,1,1);
+        if ($request) {
+            $request->status = 0;
+            $request->is_erp = 1;
+            $request->is_dispatch = 2;
+             $request->accept_date = date('Y-m-d H:i:s');
+            $request->save();
+        
+            foreach ($request->jobcardProduct as $jobcardProduct) {
+                foreach ($jobcardProduct->jobcardSerialNumber as $serialNumber) {
+                    $serialNumber->status = 0;
+                    $serialNumber->is_erp = 1;
+                    $serialNumber->is_admin = 0;
+                    $serialNumber->save();
+                }
             }
         }
-        $this->dispatch('swal:toast', ['type' => 'success', 'title' => '', 'message' => 'Request Accepted!']);
+        $this->dispatch('swal:toast',['type' => 'success','title'=>'','message'=>'Request Accepted!']);
         return redirect(route('erp.Intransit.jobcard.history'));
     }
 
     public function declineRequest()
     {
+
         $this->validate([
             'comment' => 'required|string',
         ]);
-
+        
         $id = $this->jobcardProduct_id->id;
 
         $request = Jobcard::with('jobcardProduct.jobcardSerialNumber')->find($id);
-        if (! $request || ! $this->ensurePreAcceptanceDocument($request)) {
-            return;
-        }
+        $jobcardProducts = JobCardProduct::where('jobcard_id',$id)->first();
 
-        $jobcardProducts = JobCardProduct::where('jobcard_id', $id)->first();
-
-        addNotificationLog('job_card', $id, 0, 1, 'declined', 0, 1, 1, 12, 1, 1);
-        $request->status = 0;
-        $request->is_admin = 1;
-        $request->is_erp = 0;
-        $request->comment = $this->comment;
-        $request->is_dispatch = 3;
-        $request->decline_date = date('Y-m-d H:i:s');
-        $request->save();
-        $sids = [];
-        foreach ($request->jobcardProduct as $jobcardProduct) {
-            foreach ($jobcardProduct->jobcardSerialNumber as $serialNumber) {
-                $serialNumber->status = 0;
-                $serialNumber->is_admin = 1;
-                $serialNumber->is_erp = 0;
-                $serialNumber->save();
-                $rejectSn = JobcardSerialNumberReject::create([
-                    'product_id' => $jobcardProduct->product_id,
-                    'serial_number' => $serialNumber->serial_number,
-                    'jobcard_product_id' => $serialNumber->jobcard_product_id,
-                    'is_erp' => 0,
-                    'is_admin' => 1,
-                    'is_servicecenter' => 0,
-                    'servicecenter_id' => $serialNumber->servicecenter_id,
-                    'is_customer' => $serialNumber->is_customer,
-                    'customer_id' => $serialNumber->customer_id,
-                    'is_fresh' => $serialNumber->is_fresh,
-                    'is_damage' => $serialNumber->is_damage,
-                    'status' => $serialNumber->status,
-                ]);
-                $sids[] = $rejectSn->id;
+        if ($request) {
+            addNotificationLog('job_card',$id,0,1,'declined',0,1,1,12,1,1);
+            $request->status = 0;
+            $request->is_admin = 1;
+            $request->is_erp = 0;
+            $request->comment = $this->comment;
+            $request->is_dispatch = 3;
+             $request->decline_date = date('Y-m-d H:i:s');
+            $request->save();
+            $sids = [];
+            foreach ($request->jobcardProduct as $jobcardProduct) {
+                foreach ($jobcardProduct->jobcardSerialNumber as $serialNumber) {
+                    $serialNumber->status = 0;
+                    $serialNumber->is_admin = 1;
+                    $serialNumber->is_erp = 0;
+                    $serialNumber->save();
+                   $rejectSn = JobcardSerialNumberReject::create([
+                        'product_id'    => $jobcardProduct->product_id,
+                        'serial_number' => $serialNumber->serial_number,
+                        'jobcard_product_id' => $serialNumber->jobcard_product_id,
+                        'is_erp'      => 0,
+                        'is_admin'        => 1,
+                        'is_servicecenter'       => 0,
+                        'servicecenter_id'       => $serialNumber->servicecenter_id,
+                        'is_customer'       => $serialNumber->is_customer,
+                        'customer_id'       => $serialNumber->customer_id,
+                        'is_fresh'       => $serialNumber->is_fresh,
+                        'is_damage'       => $serialNumber->is_damage,
+                        'status'       => $serialNumber->status,
+                    ]);
+                    $sids[] = $rejectSn->id;
+                    // $serialNumber->delete();
+                }
             }
+                $existingSerials = json_decode($jobcardProducts->jobcard_serial_numbers, true) ?? [];
+                $existingSerials = []; 
+                $jobcardProducts->jobcard_serial_numbers = json_encode($sids);
+                $jobcardProducts->is_dispatch = 3;
+                $jobcardProducts->save();
+             
         }
-        $existingSerials = json_decode($jobcardProducts->jobcard_serial_numbers, true) ?? [];
-        $existingSerials = [];
-        $jobcardProducts->jobcard_serial_numbers = json_encode($sids);
-        $jobcardProducts->is_dispatch = 3;
-        $jobcardProducts->save();
-
-        $this->dispatch('swal:toast', ['type' => 'success', 'title' => '', 'message' => 'Request Declined!']);
+        $this->dispatch('swal:toast',['type' => 'success','title'=>'','message'=>'Request Declined!']);
         return redirect(route('erp.Intransit.jobcard.history'));
     }
-
-    private function ensurePreAcceptanceDocument(Jobcard $jobcard): bool
-    {
-        if ((int) $jobcard->transfer_type !== 2) {
-            return true;
-        }
-
-        if (! empty($jobcard->pre_acceptance_file_id)) {
-            return true;
-        }
-
-        $this->dispatch('swal:toast', ['type' => 'error', 'title' => '', 'message' => 'Please upload a document before taking action on return products.']);
-        return false;
-    }
-
-    private function rrmdir($dir)
+    
+      private function rrmdir($dir)
     {
         if (is_dir($dir)) {
             $objects = scandir($dir);
             foreach ($objects as $object) {
-                if ($object != '.' && $object != '..') {
-                    if (is_dir($dir . '/' . $object)) {
-                        $this->rrmdir($dir . '/' . $object);
+                if ($object != "." && $object != "..") {
+                    if (is_dir($dir . "/" . $object)) {
+                        $this->rrmdir($dir . "/" . $object);
                     } else {
-                        unlink($dir . '/' . $object);
+                        unlink($dir . "/" . $object);
                     }
                 }
             }
@@ -304,6 +212,9 @@ class TransitJobcardController extends Component
         }
     }
 
+    /**
+     * Export jobcards to an Excel file
+     */
     public function exportData()
     {
         set_time_limit(0);
@@ -312,6 +223,7 @@ class TransitJobcardController extends Component
         $start = microtime(true);
         $memoryStart = memory_get_usage();
 
+        // 1) Prepare temp dirs/files
         $tmpDir = sys_get_temp_dir() . '/xlsx_stream_' . uniqid();
         Log::info("Creating temporary directory: {$tmpDir}");
         if (!mkdir($tmpDir, 0777, true) && !is_dir($tmpDir)) {
@@ -338,12 +250,14 @@ class TransitJobcardController extends Component
         $workbookRelsFile = $xlRelsDir . '/workbook.xml.rels';
         $zipPath = $tmpDir . '/jobcard_report_' . date('Ymd_His') . '.xlsx';
 
+        // Verify write permissions
         if (!is_writable($worksheetsDir)) {
             Log::error("Directory is not writable: {$worksheetsDir}");
             $this->rrmdir($tmpDir);
             throw new \RuntimeException("Directory is not writable: {$worksheetsDir}");
         }
 
+        // Helpers
         $colName = function ($index) {
             return \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($index + 1);
         };
@@ -353,6 +267,7 @@ class TransitJobcardController extends Component
             return htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         };
 
+        // 2) Write Jobcards Sheet (sheet1.xml)
         Log::info("Opening sheet file for writing: {$sheetFile}");
         $sheetHandle = fopen($sheetFile, 'w');
         if ($sheetHandle === false) {
@@ -379,7 +294,7 @@ class TransitJobcardController extends Component
   <sheetData>
 XML;
         if (!is_resource($sheetHandle)) {
-            Log::error('Sheet handle is not a valid resource before writing header');
+            Log::error("Sheet handle is not a valid resource before writing header");
             $this->rrmdir($tmpDir);
             throw new \Exception("Invalid sheet handle for {$sheetFile}");
         }
@@ -393,13 +308,13 @@ XML;
         $rowNum = 1;
         $writeRow = function (array $cells, int $r, $sheetHandle, $styleId = 0) use ($colName, $xmlEscape) {
             if (!is_resource($sheetHandle)) {
-                Log::error('Sheet handle is not a valid resource during writeRow');
-                throw new \Exception('Invalid sheet handle during writeRow');
+                Log::error("Sheet handle is not a valid resource during writeRow");
+                throw new \Exception("Invalid sheet handle during writeRow");
             }
             $rowXml = '<row r="' . $r . '">';
             foreach ($cells as $i => $cellValue) {
                 $col = $colName($i);
-                $ref = $col . $r;
+                $ref = $col . $r; // Fixed: Use $r parameter from closure
                 $escaped = $xmlEscape($cellValue);
                 $rowXml .= '<c r="' . $ref . '" s="' . $styleId . '" t="inlineStr"><is><t>' . $escaped . '</t></is></c>';
             }
@@ -410,14 +325,18 @@ XML;
             }
         };
 
-        $writeRow(['Jobcard Report'], $rowNum, $sheetHandle, 1);
+        // Write title and headers
+        $writeRow(['Jobcard Report'], $rowNum, $sheetHandle, 1); // Bold title
         $rowNum += 2;
         $headers = ['S.No.', 'Jobcard Code', 'Product Count', 'Product Type', 'Transfer Type', 'Customer', 'Created Date', 'Updated Date', 'Status'];
-        $writeRow($headers, $rowNum, $sheetHandle, 1);
+        $writeRow($headers, $rowNum, $sheetHandle, 1); // Bold headers
         $rowNum++;
 
-        $query = Jobcard::with('jobcardProduct.jobcardSerialNumber', 'jobcardPdf')->whereIn('reciever_type', [1, 4])->where('is_dispatch', 1);
+        // Stream Jobcard Data
+      
+        $query = Jobcard::with('jobcardProduct.jobcardSerialNumber','jobcardPdf')->whereIn('reciever_type', [1,4])->where('is_dispatch',1);
 
+        // Apply filters
         if (!empty($this->search)) {
             $query->where('jobcard_unicode', 'like', '%' . $this->search . '%');
         }
@@ -433,6 +352,7 @@ XML;
         $block = '';
         $count = 0;
 
+
         $jobcardsCount = $query->count();
         Log::info("Total jobcards found: {$jobcardsCount}");
         if ($jobcardsCount === 0) {
@@ -440,25 +360,25 @@ XML;
             $writeRow(['No data found'], $rowNum, $sheetHandle, 0);
             $sheetFooter = '</sheetData></worksheet>';
             if (!is_resource($sheetHandle)) {
-                Log::error('Sheet handle is not a valid resource before writing footer (empty data case)');
+                Log::error("Sheet handle is not a valid resource before writing footer (empty data case)");
                 $this->rrmdir($tmpDir);
-                throw new \Exception('Invalid sheet handle before writing footer (empty data case)');
+                throw new \Exception("Invalid sheet handle before writing footer (empty data case)");
             }
             if (fwrite($sheetHandle, $sheetFooter . PHP_EOL) === false) {
-                Log::error('Failed to write sheet footer (empty data case)');
+                Log::error("Failed to write sheet footer (empty data case)");
                 fclose($sheetHandle);
                 $this->rrmdir($tmpDir);
-                throw new \Exception('Failed to write sheet footer (empty data case)');
+                throw new \Exception("Failed to write sheet footer (empty data case)");
             }
             fclose($sheetHandle);
             gc_collect_cycles();
         } else {
             $query->chunk(1000, function ($jobcards) use ($writeRow, &$rowNum, &$serial, &$block, &$count, $sheetHandle, $xmlEscape, $colName, $writeBlockCount) {
-                Log::info('Processing chunk with ' . count($jobcards) . " jobcards, writeBlockCount={$writeBlockCount}");
+                Log::info("Processing chunk with " . count($jobcards) . " jobcards, writeBlockCount={$writeBlockCount}");
                 foreach ($jobcards as $jobcard) {
                     if (!is_resource($sheetHandle)) {
-                        Log::error('Sheet handle is not a valid resource during chunk processing');
-                        throw new \Exception('Invalid sheet handle during chunk processing');
+                        Log::error("Sheet handle is not a valid resource during chunk processing");
+                        throw new \Exception("Invalid sheet handle during chunk processing");
                     }
                     $receiverDetails = getReceiverDetails($jobcard);
                     $productType = $jobcard->product_type == 1 ? 'Fresh Product' : ($jobcard->product_type == 2 ? 'Defective Product' : 'N/A');
@@ -481,7 +401,7 @@ XML;
                     $rowXml = '<row r="' . $rowNum . '">';
                     foreach ($vals as $i => $v) {
                         $col = $colName($i);
-                        $ref = $col . $rowNum;
+                        $ref = $col . $rowNum; // Fixed: Use $rowNum instead of $r
                         $escaped = $xmlEscape($v);
                         $rowXml .= '<c r="' . $ref . '" t="inlineStr"><is><t>' . $escaped . '</t></is></c>';
                     }
@@ -493,8 +413,8 @@ XML;
 
                     if ($writeBlockCount > 0 && $count % $writeBlockCount === 0) {
                         if (!is_resource($sheetHandle)) {
-                            Log::error('Sheet handle is not a valid resource before writing block');
-                            throw new \Exception('Invalid sheet handle before writing block');
+                            Log::error("Sheet handle is not a valid resource before writing block");
+                            throw new \Exception("Invalid sheet handle before writing block");
                         }
                         if (fwrite($sheetHandle, $block) === false) {
                             Log::error("Failed to write block to sheet at count {$count}");
@@ -508,31 +428,32 @@ XML;
 
             if ($block !== '') {
                 if (!is_resource($sheetHandle)) {
-                    Log::error('Sheet handle is not a valid resource before writing final block');
-                    throw new \Exception('Invalid sheet handle before writing final block');
+                    Log::error("Sheet handle is not a valid resource before writing final block");
+                    throw new \Exception("Invalid sheet handle before writing final block");
                 }
                 if (fwrite($sheetHandle, $block) === false) {
-                    Log::error('Failed to write final block to sheet');
-                    throw new \Exception('Failed to write final block to sheet');
+                    Log::error("Failed to write final block to sheet");
+                    throw new \Exception("Failed to write final block to sheet");
                 }
                 $block = '';
             }
 
             $sheetFooter = '</sheetData></worksheet>';
             if (!is_resource($sheetHandle)) {
-                Log::error('Sheet handle is not a valid resource before writing footer');
+                Log::error("Sheet handle is not a valid resource before writing footer");
                 $this->rrmdir($tmpDir);
-                throw new \Exception('Invalid sheet handle before writing footer');
+                throw new \Exception("Invalid sheet handle before writing footer");
             }
             if (fwrite($sheetHandle, $sheetFooter . PHP_EOL) === false) {
-                Log::error('Failed to write sheet footer');
+                Log::error("Failed to write sheet footer");
                 $this->rrmdir($tmpDir);
-                throw new \Exception('Failed to write sheet footer');
+                throw new \Exception("Failed to write sheet footer");
             }
             fclose($sheetHandle);
             gc_collect_cycles();
         }
 
+        // 3) Write other XML files
         $contentTypesXml = <<<XML
 <?xml version="1.0" encoding="UTF-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
@@ -611,6 +532,7 @@ XML;
             throw new \Exception("Failed to write styles file: {$stylesFile}");
         }
 
+        // 4) Create zip (.xlsx)
         $zip = new \ZipArchive();
         if ($zip->open($zipPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
             Log::error("Could not create zip archive at {$zipPath}");
@@ -626,10 +548,11 @@ XML;
         $zip->close();
 
         $duration = microtime(true) - $start;
-        $memoryUsed = (memory_get_usage() - $memoryStart) / 1024 / 1024;
+        $memoryUsed = (memory_get_usage() - $memoryStart) / 1024 / 1024; // MB
         Log::info("Jobcard export completed: rows={$count}, time={$duration}s, memory={$memoryUsed}MB");
 
-        $fileName = 'ERP_Jobcard_Report_' . date('Y-m-d_H-i-s') . '.xlsx';
+        // Stream download and cleanup
+        $fileName = "ERP_Jobcard_Report_" . date('Y-m-d_H-i-s') . ".xlsx";
         return response()->streamDownload(function () use ($zipPath, $tmpDir) {
             readfile($zipPath);
             $this->rrmdir($tmpDir);

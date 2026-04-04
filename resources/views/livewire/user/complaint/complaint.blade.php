@@ -1,15 +1,16 @@
 <div>
-    <style>
+<style>
         .readyDispatch {
             background-color: #0fb5ae !important;
         }
-
+ 
         .readyDispatch .nav-link,
         .readyDispatch.nav-link {
             background-color: #0fb5ae !important;
             color: #fff !important;
         }
     </style>
+ 
     @if (session()->has('message'))
         <div class="alert alert-success">{{ session('message') }}</div>
     @endif
@@ -184,7 +185,7 @@
     <div class="card">
             <div class="card-body orderPage">
                 <div class="row">
-                <div class="col-8">
+                <div class="col-10">
                 <ul class="nav nav-pills nav-pills-success mb-3 text-white navpillbagdes" role="tablist">
                 <li class="nav-item newOrder me-2 mb-2 mobilewidth"  role="presentation">
                     <a href="javascript:;" class="text-white nav-link statusFilter @if($status == 1) active @endif" wire:click="updateStatus(1)">
@@ -243,7 +244,7 @@
                 </li>
             </ul>
             </div>
-            <div class="col-4 text-end">
+            <div class="col-2 text-end">
                 <a href="#" wire:click="exportData" class="btn btn-success px-2 rounded-2 fs-14"><i class="fa-solid fa-file-excel"></i> Export Excel
                   <i class="spinner-border spinner-border-sm" wire:loading="" wire:target="exportData"></i>
                   </a>
@@ -276,9 +277,6 @@
                                     <td>{{ $complaints->firstItem() + $index }}</td>
                                     <td>
                                         {{ $complaint->complain_code }}
-                                        @if((int) ($complaint->has_blocked_serial ?? 0) === 1)
-                                            <span class="badge bg-danger ms-1" style="font-size: 10px;">Blocked</span>
-                                        @endif
                                     </td>
                                      <td>{{ $complaint->ProductDetails->product_name .' - '. $complaint->ProductDetails->model_num }}</td>
                                     <td><i class="fadeIn animated bx bx-user"></i> {{ ucwords($complaint->Customer->full_name) }} {!! $complaint->Customer->phone ? '<br><i class="lni lni-phone"></i> ' . $complaint->Customer->phone : '' !!}</td>

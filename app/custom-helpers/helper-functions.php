@@ -80,7 +80,6 @@ function getComplaintStatus($complaint)
 {
     $result = [];
     
-
     if ($complaint->ready_to_dispatch == 1 && $complaint->status == 0) {
         $result['status_label'] = 'Ready to Dispatch';
         $result['row_class']   = 'readyDispatch';
@@ -470,7 +469,7 @@ function activity($order_id, $user_id, $message_id, $distributor_id)
         
         
         
-        function getReceiverDetails($productstock)
+function getReceiverDetails($productstock)
 {  
     $Admin = null;
     $serviceCenter = null;
@@ -480,7 +479,7 @@ function activity($order_id, $user_id, $message_id, $distributor_id)
 
     // Decide receiver model ONLY for send_type 1 or 2
     $receiverModel = null;
-    
+    if(!$productstock){ return []; }
     if ($productstock->send_type == 1 OR $productstock->send_type == 0) {
         $receiverModel = App\Models\ServiceCenter::class;
     } elseif ($productstock->send_type == 2) {

@@ -4,11 +4,9 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-
 class Jobcard extends Model
 {
     use HasFactory;
-
     protected $fillable = [
         'date',
         'from',
@@ -16,7 +14,6 @@ class Jobcard extends Model
         'reciever_type',
         'jobcard_unicode',
         'send_type',
-        'recieve_type',
         'transfer_type',
         'is_accept',
         'product_type',
@@ -25,6 +22,8 @@ class Jobcard extends Model
         'is_admin',
         'is_servicecenter',
         'servicecenter_id',
+        'supplier_id',
+        'is_supplier',
         'is_customer',
         'customer_id',
         'status',
@@ -35,46 +34,26 @@ class Jobcard extends Model
         'is_send',
         'is_done',
         'is_mail_send',
-        'complaint_id',
-        'decline_date',
-        'transaction_date',
-        'accept_date',
-        'is_cancelled',
-        'cancelled_date',
-        'supplier_id',
-        'is_supplier',
-        'send_type',
-        'ready_to_dispatch_due_date',
-        'pre_acceptance_file_id',
+        'complaint_id'
     ];
 
     public function jobcardProduct()
     {
-        return $this->hasMany(JobCardProduct::class, 'jobcard_id', 'id');
+        return $this->hasMany(JobCardProduct::class,'jobcard_id','id');
     }
-
     public function transactionDetail()
     {
-        return $this->hasMany(TransactionDetail::class, 'jobcard_id', 'id');
+        return $this->hasMany(TransactionDetail::class,'jobcard_id','id');
     }
-
-    public function jobcardPdf()
+     public function jobcardPdf()
     {
-        return $this->hasMany(JobCardPdf::class, 'id', 'pdf_id');
+        return $this->hasMany(JobCardPdf::class,'id','pdf_id');
     }
-
-    public function customer()
+    
+     public function  customer()
     {
-        return $this->hasOne(Customer::class, 'id', 'customer_id');
+        return $this->hasOne(Customer::class,'id','customer_id');
     }
-
-    public function complaint()
-    {
-        return $this->belongsTo(Complaint::class, 'complaint_id');
-    }
-
-    public function preAcceptanceFile()
-    {
-        return $this->belongsTo(UploadImage::class, 'pre_acceptance_file_id');
-    }
+    
+  
 }
