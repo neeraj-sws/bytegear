@@ -21,44 +21,50 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
+use App\Models\UploadImage;
+use Livewire\WithFileUploads;
 
 class TransitJobcardController extends Component
 {
     protected $paginationTheme = 'bootstrap';
+    use WithFileUploads;
     use WithPagination;
-    public $editId,$serailNumber =[],$showModal= false;
-    public $isEdit = false, $isAdd = false;
-    public $tranjectId,$dateOfDispach,$billNoDispach,$currierName,$productstock_id,$image_id,$uploadedImageId,$uniqueId;
-    public $transferType_id, $status;
 
-    public $jobcardProduct_id,$comment;
-    public $activeState=1;
+    public $editId, $serailNumber = [], $showModal = false, $showUploadModal = false;
+    public $isEdit = false, $isAdd = false;
+    public $tranjectId, $dateOfDispach, $billNoDispach, $currierName, $productstock_id, $image_id, $uploadedImageId, $uniqueId;
+    public $transferType_id, $status;
+    public $pre_acceptance_file_id;
+    public $icon, $iconName, $icon_id;
+
+    public $jobcardProduct_id, $comment;
+    public $activeState = 1;
     public $sendCount;
     public $returnCount;
-    public $search,$productType;
-    public $perPage=10;
-    
-        protected $listeners = ['addComment'];
+    public $search, $productType;
+    public $perPage = 10;
+
+    protected $listeners = ['addComment'];
     public $jobcard_id;
 
     #[Layout('components.layouts.erp')]
     public function render()
     {   
          
-        $query = Jobcard::with('jobcardProduct.jobcardSerialNumber','jobcardPdf')->whereIn('reciever_type', [1,4])->where('is_dispatch',1);
+        $query = Jobcard::with('jobcardProduct.jobcardSerialNumber', 'jobcardPdf', 'preAcceptanceFile')->whereIn('reciever_type', [1,4])->where('is_dispatch',1);
         $send = Jobcard::where('transfer_type',1)->where('is_erp',3)->where('is_admin',2)->where('is_dispatch',1);
         $return = Jobcard::where('transfer_type',2)->where('is_erp',2)->where('is_admin',3)->where('is_dispatch',1);
 
         if($this->search){
                 $query->where('jobcard_unicode', 'like', '%' . $this->search . '%');
-                $active->where('jobcard_unicode', 'like', '%' . $this->search . '%');
-                $inactive->where('jobcard_unicode', 'like', '%' . $this->search . '%');
+                // $active->where('jobcard_unicode', 'like', '%' . $this->search . '%');
+                // $inactive->where('jobcard_unicode', 'like', '%' . $this->search . '%');
         }
         if($this->productType){
                 $query->where('product_type',$this->productType);
 
-                $active->where('product_type',$this->productType);
-                $inactive->where('product_type',$this->productType);
+                // $active->where('product_type',$this->productType);
+                // $inactive->where('product_type',$this->productType);
         }
         if($this->activeState){
             $query->where('transfer_type',$this->activeState);
@@ -79,6 +85,80 @@ class TransitJobcardController extends Component
         $this->activeState = "";
         $this->productType = "";
         $this->search = '';
+        $this->resetErrorBag();
+    }
+
+     public function resetUploadForm()
+    {
+        $this->productstock_id = null;
+        $this->pre_acceptance_file_id = null;
+        $this->icon = null;
+        $this->iconName = '';
+        $this->icon_id = null;
+        $this->showUploadModal = false;
+        $this->resetErrorBag();
+    }
+
+    public function closeUploadModal()
+    {
+        $this->resetUploadForm();
+    }
+
+    public function openUploadModal($id)
+    {
+        $jobcard = Jobcard::find($id);
+
+        if (! $jobcard) {
+            return;
+        }
+
+        $this->productstock_id = $jobcard->id;
+        $this->pre_acceptance_file_id = $jobcard->pre_acceptance_file_id;
+        $this->icon = null;
+        $this->icon_id = $jobcard->pre_acceptance_file_id;
+        $this->iconName = $jobcard->preAcceptanceFile->file ?? '';
+        $this->showUploadModal = true;
+        $this->resetErrorBag();
+    }
+
+    public function savePreAcceptanceDocument()
+    {
+        $this->validate([
+            'icon_id' => 'required|integer',
+        ]);
+
+        $jobcard = Jobcard::find($this->productstock_id);
+
+        if (! $jobcard) {
+            $this->dispatch('swal:toast', ['type' => 'error', 'title' => '', 'message' => 'Job card not found.']);
+            return;
+        }
+
+        $jobcard->update([
+            'pre_acceptance_file_id' => $this->icon_id,
+        ]);
+
+        $this->dispatch('swal:toast', ['type' => 'success', 'title' => '', 'message' => 'Document uploaded successfully!']);
+        $this->closeUploadModal();
+    }
+
+    public function updatedIcon()
+    {
+        $this->validate([
+            'icon' => 'required|file|mimes:jpg,jpeg,png,webp,pdf,doc,docx',
+        ]);
+
+        if (! empty($this->icon)) {
+            $this->iconName = $this->icon->store('transaction_image', 'public_root');
+            $uploadid = UploadImage::create([
+                'file' => $this->iconName,
+            ]);
+            $this->iconName = $uploadid->file;
+            $this->icon_id = $uploadid->id;
+            $this->pre_acceptance_file_id = $uploadid->id;
+        }
+
+        $this->dispatch('swal:toast', ['type' => 'success', 'title' => 'Upload Document', 'message' => 'Document uploaded successfully!']);
     }
 
     public function resetForm()
@@ -93,6 +173,10 @@ class TransitJobcardController extends Component
 
     public function confirmDelete($id)
     {
+         $request = Jobcard::find($id);
+        if (! $request || ! $this->ensurePreAcceptanceDocument($request)) {
+            return;
+        }
         $this->jobcard_id = $id;
         $this->dispatch('swal:confirm', [
             'title' => 'Are you sure?',
@@ -116,6 +200,10 @@ class TransitJobcardController extends Component
     public function acceptRequest($id)
     {
         $request = Jobcard::with('jobcardProduct.jobcardSerialNumber')->find($id);
+
+         if (! $request || ! $this->ensurePreAcceptanceDocument($request)) {
+            return;
+        }
         JobCardProduct::where('jobcard_id',$id)->where('jobcard_id', '!=', 0)->update(['is_dispatch' => 1]);
         addNotificationLog('job_card',$id,0,1,'accept',0,1,1,11,1,1);
         if ($request) {
@@ -148,6 +236,11 @@ class TransitJobcardController extends Component
         $id = $this->jobcardProduct_id->id;
 
         $request = Jobcard::with('jobcardProduct.jobcardSerialNumber')->find($id);
+
+         if (! $request || ! $this->ensurePreAcceptanceDocument($request)) {
+            return;
+        }
+
         $jobcardProducts = JobCardProduct::where('jobcard_id',$id)->first();
 
         if ($request) {
@@ -193,6 +286,20 @@ class TransitJobcardController extends Component
         }
         $this->dispatch('swal:toast',['type' => 'success','title'=>'','message'=>'Request Declined!']);
         return redirect(route('erp.Intransit.jobcard.history'));
+    }
+
+     private function ensurePreAcceptanceDocument(Jobcard $jobcard): bool
+    {
+        if ((int) $jobcard->transfer_type !== 2) {
+            return true;
+        }
+
+        if (! empty($jobcard->pre_acceptance_file_id)) {
+            return true;
+        }
+
+        $this->dispatch('swal:toast', ['type' => 'error', 'title' => '', 'message' => 'Please upload a document before taking action on return products.']);
+        return false;
     }
     
       private function rrmdir($dir)

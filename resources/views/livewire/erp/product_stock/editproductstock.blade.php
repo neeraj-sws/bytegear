@@ -237,14 +237,43 @@
                                        {{ $transaction->billNoDispach ?? 'NA'}}
                                     </p>
                                  </div>
-                                  @if(!empty($transaction->dispatchImg->file))
-                                 <div class="d-flex align-items-center justify-content-between mb-2">
-                            <p class="mb-0 text-secondary">Attachment</p>
-                            <p class="mb-0 text-dark">
-                                <img src="{{ asset($transaction->dispatchImg->file) }}" class="img-fluid img-thumbnail" width="80">
-                            </p>
-                        </div>
-                                 @endif
+                                                                 @if(!empty($transaction->dispatchImg->file))
+                                <div class="d-flex align-items-center justify-content-between mb-2">
+
+                                    {{-- Label --}}
+                                    <p class="mb-0 text-secondary">Attachment</p>
+
+                                    {{-- File Preview --}}
+                                    <div class="text-end">
+
+                                        @php
+                                            $file = $transaction->dispatchImg->file ?? '';
+                                            $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
+                                        @endphp
+
+                                        {{-- IMAGE --}}
+                                        @if(in_array($ext, ['jpg','jpeg','png','webp']))
+                                            <a href="{{ asset($file) }}" target="_blank">
+                                                <img src="{{ asset($file) }}" 
+                                                    class="img-thumbnail" 
+                                                    style="width:80px; height:80px; object-fit:cover;">
+                                            </a>
+
+                                        {{-- DOCUMENT --}}
+                                        @elseif(!empty($file))
+                                            <a href="{{ asset($file) }}" 
+                                            download 
+                                            class="d-flex flex-column align-items-center text-decoration-none">
+
+                                                <i class="fa fa-file-pdf text-danger" style="font-size:20px;"></i>
+                                                <small class="text-muted mt-1">Download</small>
+                                            </a>
+                                        @endif
+
+                                    </div>
+
+                                </div>
+                                @endif
                                  </div>
                             @endif
                               @if($productstock->is_dispatch == 3)

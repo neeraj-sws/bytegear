@@ -23,6 +23,7 @@ use Mpdf\Mpdf;
 use Illuminate\Support\Facades\View;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use Livewire\WithFileUploads;
+use App\Models\ServiceCenter;
 
 
 class DetailController extends Component
@@ -513,6 +514,7 @@ class DetailController extends Component
             'customer_id' => $complaint->searchCustomer,
             'is_dispatch' => 1,
             'complaint_id' => $complaint->id,
+            'ready_to_dispatch_due_date' => now()->addDays(READY_TO_DISPATCH_DUE_DATE_DAYS)->format('Y-m-d'),
         ]);
 
         $product_stock_id->jobcard_id = $productStock->id;
@@ -556,6 +558,9 @@ class DetailController extends Component
             $serviceCenterMobile,
         ];
 
+        $this->complaints->ready_to_dispatch = 1;
+        $this->complaints->save();
+
         $isSent = $this->sendWhatsappNotification($phone, $templateId, $templateArgs);
 
         if (! $isSent) {
@@ -564,8 +569,7 @@ class DetailController extends Component
                 'message' => 'WhatsApp message could not be sent.',
             ]);
         }
-        $this->complaints->ready_to_dispatch = 1;
-        $this->complaints->save();
+        
         $this->showModal = false;
 
         return $this->dispatch('swal:toast', [
@@ -695,6 +699,7 @@ class DetailController extends Component
                 $readyJobcard->update([
                     'is_dispatch' => 3,
                     'status' => 1,
+                    'ready_to_dispatch_due_date' => null,
                     'remark' => trim(($readyJobcard->remark ?? '').' [Released back to Service Center]'),
                 ]);
 
@@ -713,7 +718,33 @@ class DetailController extends Component
             ]);
         }
 
-        if (! empty($phone)) {
+       
+        $complaint->loadMissing(['Customer', 'ProductDetails', 'serviceCenter']);
+
+        $customerName = $complaint->Customer->full_name
+            ?? $complaint->name
+            ?? 'Customer';
+
+        $complaintNo = $complaint->complain_code ?? 'NA';
+
+        $replace = Replace::where('complaint_number', $complaintNo)
+            ->latest('id')
+            ->first();
+
+        $replacementItemName = $replace->material_code
+            ?? $complaint->ProductDetails->product_name
+            ?? 'Replacement Item';
+
+        $serviceCenterMobile = $complaint->serviceCenter->phone
+            ?? ServiceCenter::find((int) ($complaint->service_center_id ?: 0))?->phone
+            ?? 'NA';
+
+        $customerPhone = $complaint->Customer->phone
+            ?? $complaint->mobile
+            ?? null;
+
+        if (! empty($customerPhone)) {
+            $phone = '91'.preg_replace('/\D+/', '', $customerPhone);
             $templateId = 'released_ready_to_dispatch';
             $templateArgs = [
                 $customerName,
@@ -722,14 +753,7 @@ class DetailController extends Component
                 $serviceCenterMobile,
             ];
 
-            $isSent = $this->sendWhatsappNotification($phone, $templateId, $templateArgs);
-
-            if (! $isSent) {
-                return $this->dispatch('swal:toast', [
-                    'type' => 'warning',
-                    'message' => 'Replacement released successfully, but WhatsApp notification could not be sent.',
-                ]);
-            }
+            $this->sendWhatsappNotification($phone, $templateId, $templateArgs);
         }
 
         return $this->dispatch('swal:toast', [

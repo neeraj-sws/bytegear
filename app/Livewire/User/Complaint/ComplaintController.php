@@ -69,6 +69,7 @@ class ComplaintController extends Component
      public function updateStatus($status)
     {
         $this->status = $status;
+        $this->resetPage();
     }
     
         public function filter()

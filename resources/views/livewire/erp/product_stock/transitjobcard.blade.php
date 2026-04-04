@@ -46,6 +46,83 @@
     </div>
 </div>
 
+<div class="modal @if ($showUploadModal) show @endif" tabindex="-1"
+    style="opacity: 1; background-color: #0606068c; display: @if ($showUploadModal) block @endif">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form wire:submit.prevent="savePreAcceptanceDocument">
+                <div class="modal-header">
+                    <h4 class="modal-title">Upload Document</h4>
+                    <button type="button" class="btn-close" wire:click="closeUploadModal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row">
+                        <div class="col-8 mt-3">
+                            <div class="form-group">
+                                <label class="form-label">Choose File <sup class="text-danger">*</sup></label>
+                                <input type="file"
+                                    class="form-control"
+                                    id="icon"
+                                    wire:model="icon"
+                                    accept=".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx" />
+                                <div class="mt-2" wire:loading wire:target="icon">
+                                    <span class="spinner-border spinner-border-sm text-primary me-2"></span>
+                                    <span class="text-primary small">Document uploading...</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-4 mt-3">
+                            @if($icon instanceof \Livewire\Features\SupportFileUploads\TemporaryUploadedFile)
+                                @php
+                                    $ext = strtolower($icon->getClientOriginalExtension());
+                                @endphp
+                                @if(in_array($ext, ['jpg','jpeg','png','webp']))
+                                    <img class="img-fluid mt-4" src="{{ $icon->temporaryUrl() }}" width="100" height="100">
+                                @else
+                                    <div class="mt-4 text-center">
+                                        <a href="{{ $icon->temporaryUrl() }}" download class="text-decoration-none">
+                                            <div style="font-size: 40px;">&#128196;</div>
+                                            <small>Download File</small>
+                                        </a>
+                                    </div>
+                                @endif
+                            @elseif(!empty($iconName))
+                                @php
+                                    $ext = strtolower(pathinfo($iconName, PATHINFO_EXTENSION));
+                                @endphp
+                                @if(in_array($ext, ['jpg','jpeg','png','webp']))
+                                    <img class="img-fluid mt-4" src="{{ asset($iconName) }}" width="100" height="100">
+                                @else
+                                    <div class="mt-4 text-center">
+                                        <a href="{{ asset($iconName) }}" download class="text-decoration-none">
+                                            <div style="font-size: 40px;">&#128196;</div>
+                                            <small>Download File</small>
+                                        </a>
+                                    </div>
+                                @endif
+                            @endif
+                        </div>
+                        @error('icon')
+                            <span class="text-danger error">{{ $message }}</span>
+                        @enderror
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" wire:click="closeUploadModal" wire:loading.attr="disabled" wire:target="icon,savePreAcceptanceDocument">Cancel</button>
+                    <button type="submit" class="btn btn-primary" @disabled(empty($icon_id)) wire:loading.attr="disabled" wire:target="icon,savePreAcceptanceDocument">
+                        <span wire:loading.remove wire:target="icon,savePreAcceptanceDocument">Save Document</span>
+                        <span wire:loading wire:target="savePreAcceptanceDocument">
+                            <span class="spinner-border spinner-border-sm me-2"></span>Saving...
+                        </span>
+                        <span wire:loading wire:target="icon">
+                            <span class="spinner-border spinner-border-sm me-2"></span>Uploading...
+                        </span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 
     <!-- Success Message -->
     @if (session()->has('message'))
@@ -177,26 +254,36 @@
                                     </td>   
                                  
                                     <td>
-                                       <a href="{{ route('erp.details.job_card', [$productstock->id]) }}" class="btn-outline-primary btn btn-sm ">
-                                       <i class="lni lni-eye"></i> <span class="small">Detail</span>
-                                    </a>
-                                        @if ($productstock->jobcardPdf->isNotEmpty()) 
-                                          @foreach ($productstock->jobcardPdf as $jobcard)
-                                          <a href="{{ asset($jobcard->file) }}" download class="btn-outline-success btn btn-sm ">
-                                            <i class="lni lni-download"></i> <span class="small">Invoice</span>
-                                        </a>                                         
+                                        <a href="{{ route('erp.details.job_card', [$productstock->id]) }}" class="btn-outline-primary btn btn-sm ">
+                                            <i class="lni lni-eye"></i> <span class="small">Detail</span>
+                                        </a>
+
+                                        @if ($productstock->jobcardPdf->isNotEmpty())
+                                            @foreach ($productstock->jobcardPdf as $jobcard)
+                                                <a href="{{ asset($jobcard->file) }}" download class="btn-outline-success btn btn-sm ">
+                                                    <i class="lni lni-download"></i> <span class="small">Invoice</span>
+                                                </a>
                                             @endforeach
-                                            @endif
-                                          
-                                        @if($productstock->reciever_type !== 1 && $productstock->status == 0)
-                                        <button wire:click="acceptRequest({{ $productstock->id }})"
-                                            class="btn btn-sm {{ $productstock->status == 1 ? 'btn-outline-success' : 'btn-outline-primary' }}"
-                                            {{ $productstock->status == 1 ? 'disabled' : '' }}>
-                                            {{ $productstock->status == 1 ? 'Accepted' : 'Accept' }}
-                                        </button>
-                                        <a wire:click="confirmDelete({{ $productstock->id }})"
-                                            class="btn-outline-danger btn btn-sm" > Decline  <i class="spinner-border spinner-border-sm" wire:loading wire:target="addComment"></i></a>
-                                      @endif
+                                        @endif
+
+                                        @if(!empty($productstock->preAcceptanceFile?->file))
+                                            <a href="{{ asset($productstock->preAcceptanceFile->file) }}" download class="btn btn-sm btn-outline-info">
+                                                Document
+                                            </a>
+                                        @endif
+
+                                        @if($productstock->transfer_type == 2 && empty($productstock->pre_acceptance_file_id))
+                                            <button type="button" wire:click="openUploadModal({{ $productstock->id }})" class="btn btn-sm btn-outline-warning">
+                                                Add Document
+                                            </button>
+                                        @elseif($productstock->reciever_type !== 1 && $productstock->status == 0)
+                                            <button wire:click="acceptRequest({{ $productstock->id }})"
+                                                class="btn btn-sm {{ $productstock->status == 1 ? 'btn-outline-success' : 'btn-outline-primary' }}"
+                                                {{ $productstock->status == 1 ? 'disabled' : '' }}>
+                                                {{ $productstock->status == 1 ? 'Accepted' : 'Accept' }}
+                                            </button>
+                                            <a wire:click="confirmDelete({{ $productstock->id }})" class="btn-outline-danger btn btn-sm">Decline <i class="spinner-border spinner-border-sm" wire:loading wire:target="addComment"></i></a>
+                                        @endif
                                     </td>
                                 </tr>
                             @endforeach
