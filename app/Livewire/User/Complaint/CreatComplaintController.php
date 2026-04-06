@@ -3,6 +3,7 @@
 namespace App\Livewire\User\Complaint;
 
 use App\Models\City;
+use App\Models\BlockSerialNumber;
 use App\Models\Complaint;
 use App\Models\ComplaintSerialNumber;
 use App\Models\Customer;
@@ -218,7 +219,6 @@ class CreatComplaintController extends Component
                             'code' => $this->code,
                             'serial_number' => $serialNumber,
                             'unknown_serial_number' =>0,
-                            'code' => $this->code,
                             'product_id' => $this->product_id,
                             'modelNumber' => $this->modelNumber,
                             'hsmNumber' => $this->materialCode,
@@ -235,7 +235,6 @@ class CreatComplaintController extends Component
                         'code' => $this->code,
                         'serial_number' => creatUnknownSerialNumber($this->product_id).'_'.$i,
                         'unknown_serial_number' =>1,
-                        'code' => $this->code,
                         'product_id' => $this->product_id,
                         'modelNumber' => $this->modelNumber,
                         'hsmNumber' => $this->materialCode,
@@ -261,6 +260,7 @@ class CreatComplaintController extends Component
         $this->validate();
         $id = Auth::guard('web')->user()->id;
         $serviceCenter = ServiceCenter::find($id);
+        $coustomer = Customer::find($this->searchCustomer);
         $complainCode = generateSequentialComplaintNumber();
         $dummycomplaints = DummyComplaintProduct::where('code',$this->code)->get();
         $complainCodes=array();
@@ -306,13 +306,26 @@ class CreatComplaintController extends Component
                 
                 
                 $this->createJobCardForDefectiveProduct($emp->id, $dummycomplaint);
+
+                $blockedSerials = $this->getBlockedSerialsForComplaint($emp);
+                if (! empty($blockedSerials)) {
+                    $templateId = 'blocked_serial_number_notification';
+                    $templateArgs = [
+                        $serviceCenter->name ?? 'Service Center',
+                        $emp->complain_code,
+                        ucfirst(optional($coustomer)->full_name ?? '-'),
+                        trim(($cate->product_name ?? '-') . ' ' . ($cate->model_num ?? '')),
+                        implode(', ', $blockedSerials),
+                    ];
+
+                    self::sendWhatsappNotification(blockedSerialNumberNotificationPhone, $templateId, $templateArgs);
+                }
                
             }
                 
             $complainCodes[] = $complainCode;
     }
     
-        $coustomer = Customer::find($this->searchCustomer);
         $phone = '91' . $coustomer->phone;
         $templateId = "complaint_raised_service_center_07_new";
         $templateArgs = [
@@ -382,6 +395,17 @@ class CreatComplaintController extends Component
        
         $complaint =  Complaint::with('complaintSerialNumbers')->find($complaintId);
          $productData = Product::where('id',$complaint->product_id)->first();
+
+        $complaintSerials = collect($complaint->complaintSerialNumbers)
+            ->pluck('serial_number')
+            ->map(fn ($serial) => strtoupper(trim((string) $serial)))
+            ->filter()
+            ->unique()
+            ->values()
+            ->toArray();
+
+        $blockedSerials = $this->getBlockedSerialsForComplaint($complaint);
+        $isBlockedSerial = ! empty($blockedSerials);
         
         $quantity = 1;
       
@@ -410,7 +434,8 @@ class CreatComplaintController extends Component
                     'is_fresh' => 0, 
                     'is_servicecenter' =>1, 
                     'is_unknown_serailnumber' => $serialNumber->unknown_serial_number, 
-                    'servicecenter_id' => $complaint->service_center_id, 
+                    'servicecenter_id' => $complaint->service_center_id,
+                    'is_blocked_serial_number' => $isBlockedSerial ? 1 : 0, 
                 ]);
     
                 $sids[] = $sn->id;
@@ -470,6 +495,33 @@ class CreatComplaintController extends Component
             if($democomplaintId){
           
             }
+    }
+
+    private function getBlockedSerialsForComplaint(Complaint $complaint): array
+    {
+        $complaintSerials = collect($complaint->complaintSerialNumbers)
+            ->pluck('serial_number')
+            ->map(fn ($serial) => strtoupper(trim((string) $serial)))
+            ->filter()
+            ->unique()
+            ->values()
+            ->toArray();
+
+        if (empty($complaintSerials)) {
+            return [];
+        }
+
+        return BlockSerialNumber::whereIn('seral_number', $complaintSerials)
+            ->whereHas('blockSerialProduct', function ($q) use ($complaint) {
+                $q->where('is_active', 1)
+                    ->where('product_id', $complaint->product_id);
+            })
+            ->pluck('seral_number')
+            ->map(fn ($serial) => strtoupper(trim((string) $serial)))
+            ->filter()
+            ->unique()
+            ->values()
+            ->toArray();
     }
 
     public function updatedProductCategory()

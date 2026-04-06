@@ -160,6 +160,12 @@ $siteSetting =  siteSettingData();
                                     <div class="menu-title"> Courier </div>
                                 </a>
                             </li>
+                            <li>
+                                <a href="{{ route('admin.block-serial-number') }}">
+                                    <div class="parent-icon"><i class="bx bx-barcode"></i></div>
+                                    <div class="menu-title">Block Serial Number</div>
+                                </a>
+                            </li>
                          
                         
                             <li>
