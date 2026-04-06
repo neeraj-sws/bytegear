@@ -33,6 +33,7 @@ use App\Livewire\Admin\ProductStock\GeneratePdf;
 use App\Http\Controllers\Cron\Campion\CampionCronCronController;
 use App\Livewire\Erp\Dashboard;
 use Illuminate\Support\Facades\Route;
+use App\Livewire\Erp\BlockSerialNumber;
 
 use App\Livewire\Erp\Claim\ClaimUserDetail;
 
@@ -207,6 +208,8 @@ Route::prefix('erp')->name('erp.')->group(function () {
         Route::get('pdf-jobcard-product',GeneratePdf::class)->name('pdf.jobcard');
         
             Route::get('claim-user-detail/{id}', ClaimUserDetail::class)->name('claim_user_detail');
+
+         Route::get('block-serial-number', BlockSerialNumber::class)->name('block-serial-number');
 
 
     });

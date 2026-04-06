@@ -99,7 +99,15 @@ class ComplaintController extends Component
     public function render()
     {
        $id = Auth::guard('web')->user()->id;
-       $query = Complaint::where('service_center_id',$id)->orderBy('Updated_at','Desc');
+       $query = Complaint::where('service_center_id',$id)->orderBy('Updated_at','Desc')->addSelect([
+               'has_blocked_serial' => JobcardSerialNumber::query()
+                   ->selectRaw('1')
+                   ->join('jobcard_products as jp', 'jp.id', '=', 'jobcard_serial_numbers.jobcard_product_id')
+                   ->join('jobcards as j', 'j.id', '=', 'jp.jobcard_id')
+                   ->whereColumn('j.complaint_id', 'complaints.id')
+                   ->where('jobcard_serial_numbers.is_blocked_serial_number', 1)
+                   ->limit(1),
+           ]);
        if(!empty($this->productId1)){
           $query->where('product_id', $this->productId1);
        }

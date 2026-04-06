@@ -5,6 +5,7 @@ namespace App\Livewire\User\Complaint;
 use App\Models\Complaint;
 use App\Models\Jobcard;
 use App\Models\JobCardProduct;
+use App\Models\BlockSerialNumber;
 use App\Models\JobcardSerialNumber;
 use App\Models\Product;
 use App\Models\ProductSerial;
@@ -63,6 +64,8 @@ class DetailController extends Component
 
     public $selectreplacenos = [];
 
+    public $isBlockedSerialComplaint = false;
+
     protected $listeners = [
         'refreshParent' => 'refreshComponent',
         'refreshParent1' => 'refreshComponent',
@@ -93,6 +96,8 @@ class DetailController extends Component
 
         $jobcard = Jobcard::where('complaint_id', $this->id)->pluck('id');
         $this->productStocks = JobCardProduct::with('Product.jobcardProductSn')->whereIn('jobcard_id', $jobcard)->get();
+
+        $this->isBlockedSerialComplaint = $this->syncBlockedSerialFlagsForComplaint($this->complaints);
 
         $this->complaintSerialNumbers = ComplaintSerialNumber::where('complaint_id', $this->id)->get();
         $this->secondJobcard = null;
@@ -233,6 +238,83 @@ class DetailController extends Component
         });
 
         return view('livewire.user.complaint.detail');
+    }
+
+        private function syncBlockedSerialFlagsForComplaint(?Complaint $complaint): bool
+    {
+        if (! $complaint) {
+            return false;
+        }
+
+        $complaintSerials = collect($complaint->complaintSerialNumbers ?? [])
+            ->pluck('serial_number')
+            ->map(fn ($serial) => strtoupper(trim((string) $serial)))
+            ->filter()
+            ->unique()
+            ->values()
+            ->toArray();
+
+        if (empty($complaintSerials)) {
+            return false;
+        }
+
+        $blockedSerials = BlockSerialNumber::whereIn('seral_number', $complaintSerials)
+            ->whereHas('blockSerialProduct', function ($q) use ($complaint) {
+                $q->where('is_active', 1)
+                    ->where('product_id', $complaint->product_id);
+            })
+            ->pluck('seral_number')
+            ->map(fn ($serial) => strtoupper(trim((string) $serial)))
+            ->filter()
+            ->unique()
+            ->values()
+            ->toArray();
+
+        $isBlockedSerial = ! empty($blockedSerials);
+
+        $jobcardIds = Jobcard::where('complaint_id', $complaint->id)->pluck('id');
+        if ($jobcardIds->isEmpty()) {
+            return false;
+        }
+
+        $jobcardProductIds = JobCardProduct::whereIn('jobcard_id', $jobcardIds)->pluck('id');
+        if ($jobcardProductIds->isEmpty()) {
+            return false;
+        }
+
+        $alreadyNotifiedOrFlagged = JobcardSerialNumber::whereIn('jobcard_product_id', $jobcardProductIds)
+            ->whereIn('serial_number', $complaintSerials)
+            ->where('is_blocked_serial_number', 1)
+            ->exists();
+
+        if ($isBlockedSerial) {
+            JobcardSerialNumber::whereIn('jobcard_product_id', $jobcardProductIds)
+                ->whereIn('serial_number', $complaintSerials)
+                ->update(['is_blocked_serial_number' => 1]);
+
+            if (! $alreadyNotifiedOrFlagged) {
+                $templateId = 'blocked_serial_number_notification';
+                $templateArgs = [
+                    $complaint->serviceCenter->name ?? 'Service Center',
+                    $complaint->complain_code ?? 'NA',
+                    $complaint->Customer->full_name ?? $complaint->name ?? 'Customer',
+                    trim(($complaint->ProductDetails->product_name ?? '-') . ' ' . ($complaint->ProductDetails->model_num ?? '')),
+                    implode(', ', $blockedSerials),
+                ];
+
+                $this->sendWhatsappNotification(blockedSerialNumberNotificationPhone, $templateId, $templateArgs);
+            }
+        } elseif ((int) $complaint->status === 0) {
+            JobcardSerialNumber::whereIn('jobcard_product_id', $jobcardProductIds)
+                ->whereIn('serial_number', $complaintSerials)
+                ->where('is_blocked_serial_number', 1)
+                ->update(['is_blocked_serial_number' => 0]);
+        }
+
+        return JobcardSerialNumber::whereIn('jobcard_product_id', $jobcardProductIds)
+            ->whereIn('serial_number', $complaintSerials)
+            ->where('is_blocked_serial_number', 1)
+            ->exists();
     }
 
     public function readyToDispatch()

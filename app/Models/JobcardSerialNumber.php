@@ -34,7 +34,8 @@ class JobcardSerialNumber extends Model
         'new_item',
         'is_garbage',
         'ready_to_dispatch',
-        'code'
+        'code',
+        'is_blocked_serial_number',
     ];
 
     public function jobcardProduct()
