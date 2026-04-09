@@ -43,17 +43,41 @@ class DeliveredJobcardController extends Component
     public function render()
     {   
          
-        $query = Jobcard::with('jobcardProduct.jobcardSerialNumber')->where(function ($q) {$q->where('is_admin', 1)->orWhere('is_supplier', 1);})->where('is_dispatch',2);
+        $query = Jobcard::with('jobcardProduct.jobcardSerialNumber')
+            ->where('is_dispatch', 2)
+            ->whereIn('reciever_type', [1,2,4,5,9,10])
+            ->where(function ($q) {
+                $q->where('from', 1)
+                    ->orWhere('to', 1);
+            });
         
         if($this->activeState == 4){    
              $query->whereIn('reciever_type',[10]);
         }else{
-             $query->whereIn('reciever_type',[1,2,5,4,9]);
+             $query->whereIn('reciever_type',[1,2,4,5,9]);
         }
         
-        $active = Jobcard::where('transfer_type',1)->where(function ($q) {$q->where('is_admin', 1)->orWhere('is_supplier', 1);})->whereIn('reciever_type',[1,2,5,4,9])->where('is_dispatch',2);
-        $inactive = Jobcard::where('transfer_type',2)->where(function ($q) {$q->where('is_admin', 1)->orWhere('is_supplier', 1);})->whereIn('reciever_type',[1,2,5,4,9])->where('is_dispatch',2);
-        $supplierJobCount = Jobcard::where('transfer_type',2)->where(function ($q) {$q->where('is_admin', 1);})->whereIn('reciever_type',[10])->where('is_dispatch',2);
+        $active = Jobcard::where('transfer_type',1)
+            ->where('is_dispatch',2)
+            ->whereIn('reciever_type',[1,2,9])
+            ->where(function ($q) {
+                $q->where('from', 1)
+                    ->orWhere('to', 1);
+            });
+        $inactive = Jobcard::where('transfer_type',2)
+            ->where('is_dispatch',2)
+            ->whereIn('reciever_type',[4,5])
+            ->where(function ($q) {
+                $q->where('from', 1)
+                    ->orWhere('to', 1);
+            });
+        $supplierJobCount = Jobcard::where('transfer_type',2)
+            ->where('is_dispatch',2)
+            ->whereIn('reciever_type',[10])
+            ->where(function ($q) {
+                $q->where('from', 1)
+                    ->orWhere('to', 1);
+            });
 
         if($this->search){
                 $query->where('jobcard_unicode', 'like', '%' . $this->search . '%');
@@ -342,12 +366,18 @@ XML;
         
 
         // Stream Jobcard Data
-        $query = Jobcard::with('jobcardProduct.jobcardSerialNumber')->where(function ($q) {$q->where('is_admin', 1)->orWhere('is_supplier', 1);})->where('is_dispatch',2);
+        $query = Jobcard::with('jobcardProduct.jobcardSerialNumber')
+            ->where('is_dispatch',2)
+            ->whereIn('reciever_type', [1,2,4,5,9,10])
+            ->where(function ($q) {
+                $q->where('from', 1)
+                    ->orWhere('to', 1);
+            });
 
         if($this->activeState == 4){
-             $query->whereIn('reciever_type',[10]);
+               $query->whereIn('reciever_type',[10]);
         }else{
-             $query->whereIn('reciever_type',[1,2,5,4,9]);
+               $query->whereIn('reciever_type',[1,2,4,5,9]);
         }
 
         // Apply filters
