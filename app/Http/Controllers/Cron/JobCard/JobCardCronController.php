@@ -13,6 +13,10 @@ use App\Models\NotificationLog;
 use App\Models\TransactionDetail;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use App\Models\Complaint;
+use App\Models\Replace;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\Auth;
 
 class JobCardCronController extends Controller
 {
@@ -607,7 +611,7 @@ class JobCardCronController extends Controller
     public function jobCardReadyToDispatchRelease()
     {
         $jobcards = Jobcard::where('reciever_type', 3)
-            ->whereDate('ready_to_dispatch_due_date', Carbon::today()->format('Y-m-d'))
+             ->whereDate('ready_to_dispatch_due_date', '<=', Carbon::today()->format('Y-m-d'))
             ->where('transfer_type', 1)
             ->where('is_dispatch', 1)
             ->get();

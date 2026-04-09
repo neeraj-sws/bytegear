@@ -348,6 +348,8 @@ class DetailController extends Component
         }
         $this->defectiveproduct = $this->complaints->ProductDetails->product_name;
         $this->product_id = $this->complaints->product_id;
+        $serviceCenterId = (int) ($this->complaints->service_center_id ?: Auth::guard('web')->id());
+        $unknownSerialType = ((int) $this->complaints->ProductDetails->unknown_serial_number === 0) ? 0 : 1;
 
         if ($this->complaints->ProductDetails->unknown_serial_number == 0) {
             $defectiveserialnumber = [];
@@ -360,14 +362,14 @@ class DetailController extends Component
             $this->defectiveSerialNumber = $this->complaints->serialNo; // complain product  qty
         }
 
-        $this->selectreplacenos = JobcardSerialNumber::where('is_unknown_serailnumber', 0)
+        $this->selectreplacenos = JobcardSerialNumber::where('is_unknown_serailnumber', $unknownSerialType)
             ->where('is_fresh', 1)
             ->where('product_id', $this->complaints->product_id)
             ->where('is_admin', 0)
             ->where('is_erp', 0)
             ->where('is_servicecenter', 1)
             ->where('is_customer', 0)
-            ->where('servicecenter_id', $this->complaints->service_center_id)
+            ->where('servicecenter_id', $serviceCenterId)
             ->get();
 
         $this->complaintNumber = $this->complaints->complain_code;
@@ -378,10 +380,15 @@ class DetailController extends Component
         if ($this->isSerialNumber) {
             $this->maxQuantity = count($this->selectreplacenos);
         } else {
-            $productstock = ServiceCenterProductStock::where('product_id', $this->complaints->product_id)
-                ->where('servicecenter_id', $this->complaints->service_center_id)
-                ->first();
-            $this->maxQuantity = (int) ($productstock->remaining ?? 0);
+            $this->maxQuantity = JobcardSerialNumber::where('is_unknown_serailnumber', 1)
+                ->where('is_fresh', 1)
+                ->where('product_id', $this->complaints->product_id)
+                ->where('is_admin', 0)
+                ->where('is_erp', 0)
+                ->where('is_servicecenter', 1)
+                ->where('is_customer', 0)
+                ->where('servicecenter_id', $serviceCenterId)
+                ->count();
         }
         $this->showModal = true;
 
@@ -417,10 +424,15 @@ class DetailController extends Component
                 ->where('servicecenter_id', $serviceCenterId)
                 ->count();
         } else {
-            $productstock = ServiceCenterProductStock::where('product_id', $this->product_id)
+            $availableQty = JobcardSerialNumber::where('is_unknown_serailnumber', 1)
+                ->where('is_fresh', 1)
+                ->where('product_id', $this->product_id)
+                ->where('is_admin', 0)
+                ->where('is_erp', 0)
+                ->where('is_servicecenter', 1)
+                ->where('is_customer', 0)
                 ->where('servicecenter_id', $serviceCenterId)
-                ->first();
-            $availableQty = (int) ($productstock->remaining ?? 0);
+                ->count();
         }
 
         if ($availableQty < $requiredQty) {

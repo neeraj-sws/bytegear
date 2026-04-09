@@ -44,9 +44,27 @@ class DeliveredJobcardController extends Component
     {   
         $userid = Auth::guard('web')->user()->id; 
         // $query = Jobcard::with('jobcardProduct.jobcardSerialNumber')->where('is_admin',1)->whereIn('reciever_type',[1,2])->where('is_dispatch',2);
-        $query = Jobcard::with('jobcardProduct.jobcardSerialNumber')->where('servicecenter_id',$userid)->whereIn('reciever_type', [2,5,6])->where('is_dispatch',2);
-        $active = Jobcard::where('transfer_type',1)->where('servicecenter_id',$userid)->whereIn('reciever_type', [2,5,6])->where('is_dispatch',2);
-        $inactive = Jobcard::where('transfer_type',2)->where('servicecenter_id',$userid)->whereIn('reciever_type', [2,5,6])->where('is_dispatch',2);
+        $query = Jobcard::with('jobcardProduct.jobcardSerialNumber')
+            ->whereIn('reciever_type', [2,5,6])
+            ->where('is_dispatch',2)
+            ->where(function ($q) use ($userid) {
+                $q->where('from', $userid)
+                    ->orWhere('to', $userid);
+            });
+        $active = Jobcard::where('transfer_type',1)
+            ->whereIn('reciever_type', [2,5,6])
+            ->where('is_dispatch',2)
+            ->where(function ($q) use ($userid) {
+                $q->where('from', $userid)
+                    ->orWhere('to', $userid);
+            });
+        $inactive = Jobcard::where('transfer_type',2)
+            ->whereIn('reciever_type', [2,5,6])
+            ->where('is_dispatch',2)
+            ->where(function ($q) use ($userid) {
+                $q->where('from', $userid)
+                    ->orWhere('to', $userid);
+            });
 
         if($this->search){
                 $query->where('jobcard_unicode', 'like', '%' . $this->search . '%');
@@ -359,7 +377,13 @@ XML;
 
         // Stream Jobcard Data
         $userid = Auth::guard('web')->user()->id;
-        $query = Jobcard::with('jobcardProduct.jobcardSerialNumber')->where('servicecenter_id',$userid)->whereIn('reciever_type', [2,5,6])->where('is_dispatch',2);
+        $query = Jobcard::with('jobcardProduct.jobcardSerialNumber')
+            ->whereIn('reciever_type', [2,5,6])
+            ->where('is_dispatch',2)
+            ->where(function ($q) use ($userid) {
+                $q->where('from', $userid)
+                    ->orWhere('to', $userid);
+            });
 
         // Apply filters
         if (!empty($this->search)) {
